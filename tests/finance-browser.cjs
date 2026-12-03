@@ -30,6 +30,7 @@ const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
    if(u.origin===api){
     requests.push([req.method(),u.pathname,u.searchParams.toString()]);
     if(req.method()==='OPTIONS')return respond({});
+if(u.pathname==='/rest/v1/crm_order_payments')return respond({code:'PGRST205',message:'Optional payments feature not installed in this fixture'},404);
     const encoded=req.headers().authorization?.split('.')[1];
     let owner=A;
     if(encoded) { try { owner=JSON.parse(Buffer.from(encoded,'base64url').toString()).sub || A; } catch {} }

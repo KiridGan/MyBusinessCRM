@@ -1,0 +1,22 @@
+const assert=require('node:assert/strict');
+require('../finance-core.js');require('../payments-core.js');
+const {summarize}=CRMPaymentsCore;
+const o=(id,status,amount)=>({id,status,amount});
+const e=(id,order_id,kind,amount,paid_on)=>({id,order_id,kind,amount,paid_on});
+const orders=[o('a','Выполнен','10000.01'),o('b','В работе',5000),o('c','Отменён',3000),o('d','Выполнен',10),o('f','Выполнен',2000)];
+const entries=[
+ e('1','a','receipt',3000,'2026-11-30'),e('2','a','receipt',2000,'2026-12-01'),e('3','a','refund',50,'2026-12-02'),
+ e('4','b','receipt',100,'2026-12-02'),e('5','c','receipt',300,'2026-12-02'),e('6','d','receipt',11,'2026-12-31')
+];
+const s=summarize(orders,entries,{from:'2026-12-01',to:'2026-12-31'});
+assert.deepEqual(s.period,{received:241100n,refunded:5000n,net:236100n});
+assert.equal(s.byOrder.get('a').remaining,505001n);
+assert.equal(s.byOrder.get('a').status,'Частично оплачен');
+assert.equal(s.byOrder.get('b').remaining,490000n);
+assert.equal(s.byOrder.get('c').remaining,null);
+assert.equal(s.byOrder.get('d').overpaid,100n);
+assert.equal(s.completedDue,505001n);assert.equal(s.completedOpen,1);assert.equal(s.completedUnrecorded,200000n);assert.equal(s.unrecordedCount,1);assert.equal(s.byOrder.get('f').status,'Оплаты не внесены');
+assert.equal(summarize(orders,entries,{from:'2027-01-01'}).completedDue,s.completedDue);
+assert.throws(()=>summarize(orders,[...entries,entries[0]]),/invalid-row/);
+assert.throws(()=>summarize(orders,[e('x','a','refund',100,'2026-12-01')]),/negative-net/);
+console.log('PASS payment math: advances, partial receipts, refunds, overpayment, cancellation, period cash and outstanding completed orders.');

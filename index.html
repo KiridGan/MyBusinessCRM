@@ -8,7 +8,7 @@
 /* Заказы: оформление в стиле главной страницы. */
 .primary,.secondary,.danger{border:0;border-radius:8px;padding:12px 18px;font:inherit;min-height:44px}.primary{background:var(--orange);color:#242b25;font-weight:600}.secondary{background:#edf0e7;color:var(--ink)}.danger{background:#fff0eb;color:#a33c28}.orders-toolbar{display:flex;gap:14px;align-items:end;margin:24px 0}.orders-toolbar label:first-child{flex:1}.orders-toolbar label{min-width:0}.order-field{display:flex;flex-direction:column;gap:6px;font-size:13px}.order-field input,.order-field select,.order-field textarea{width:100%;min-height:44px;border:1px solid #d5dbcd;border-radius:8px;padding:11px;background:#fff;color:var(--ink);font:inherit}.order-field textarea{resize:vertical}.storage-note{background:#e9eddf;border-radius:10px;padding:14px 18px;font-size:12px;color:#56624c}.order-list{display:grid;gap:16px}.order-item{background:#fff;border:1px solid var(--line);border-radius:14px;padding:24px;overflow-wrap:anywhere}.order-heading{display:flex;justify-content:space-between;gap:16px;align-items:start}.order-heading h2{font-size:19px;margin:0 0 4px}.status-pill{border-radius:20px;background:#eef1e7;color:#526146;padding:6px 12px;font-size:12px;white-space:nowrap}.order-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:22px 0}.order-facts dt{color:var(--muted);font-size:12px}.order-facts dd{margin:4px 0 0;font-size:14px;white-space:pre-wrap}.order-actions{display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:16px}.negative{color:#ad412b}.order-message{margin:14px 0;color:#59684d;font-size:13px}.order-error{color:#a33c28;white-space:pre-wrap}.order-dialog{border:1px solid var(--line);border-radius:16px;padding:26px;width:min(680px,calc(100% - 24px));max-height:90vh;color:var(--ink);background:var(--bg)}.order-dialog::backdrop{background:#17201788}.dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px}.dialog-heading h2{margin:0;font-size:23px}.close-dialog{border:0;background:transparent;font-size:26px;min-width:44px;min-height:44px}.order-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.full-width{grid-column:1/-1}.form-actions{display:flex;gap:12px;justify-content:flex-end;margin-top:20px}.profit-preview{padding:14px;background:#e9eddf;border-radius:8px;font-weight:600}.orders-count{font-size:13px;color:var(--muted);margin:16px 0}input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
 @media(max-width:760px){#orders-view .intro{flex-wrap:wrap}.orders-toolbar{flex-wrap:wrap}.orders-toolbar label{width:100%;flex:auto}.order-form-grid{grid-template-columns:1fr}.order-facts{grid-template-columns:1fr 1fr}.order-heading{flex-wrap:wrap}.order-item{padding:18px}.order-dialog{padding:20px}.form-actions{flex-wrap:wrap}.form-actions button{flex:1}}
-</style><link rel="stylesheet" href="./equipment.css"><link rel="stylesheet" href="./finance.css"></head><body>
+</style><link rel="stylesheet" href="./equipment.css"><link rel="stylesheet" href="./finance.css"><link rel="stylesheet" href="./payments.css"></head><body>
 <svg style="display:none" aria-hidden="true"><symbol id="orders" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 10h6M9 14h6M9 18h3"/></symbol><symbol id="truck" viewBox="0 0 24 24"><path d="M2 6h12v12H2zM14 11h4l4 4v3h-8M17 11v5h5"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/></symbol><symbol id="money" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 9h18M7 15h4M16 15h1"/></symbol></svg>
 <aside><div class="brand"><span class="logo"><svg aria-hidden="true"><use href="#truck"/></svg></span><div>Моя спецтехника<small>УПРАВЛЕНИЕ АРЕНДОЙ</small></div></div><nav aria-label="Основные разделы"><button data-view="orders"><svg aria-hidden="true"><use href="#orders"/></svg>Заказы</button><button data-view="equipment"><svg aria-hidden="true"><use href="#truck"/></svg>Техника</button><button data-view="finance"><svg aria-hidden="true"><use href="#money"/></svg>Финансы</button></nav><div class="side-bottom"><b>Всё под контролем</b>Ваш бизнес — в одном месте.</div></aside>
 <main><header><span id="breadcrumb">Рабочее пространство / Главная</span><div class="user"><span>Мой бизнес</span><div class="avatar" aria-label="Мой бизнес">МБ</div></div></header>
@@ -87,13 +87,48 @@
       <article><h2>Расходы</h2><strong id="finance-costs"></strong><p id="finance-cost-breakdown"></p></article>
       <article><h2>Расчётная прибыль</h2><strong id="finance-profit"></strong><p>Выручка минус учтённые расходы</p></article>
     </div>
-    <p class="eq-hint">Это не движение денег: оплаты, авансы и долги здесь не учитываются. Заказы считаются по их дате, отдельные расходы техники — по дате записи в журнале. Внесённые расходы учитываются и у невыполненных или отменённых заказов. Суммы с отметкой «Уже включён» повторно не вычитаются.</p>
+    <p class="eq-hint">Фактические оплаты, авансы и возвраты не меняют расчётную прибыль; для них ниже отдельная сводка. Заказы считаются по их дате, отдельные расходы техники — по дате записи в журнале. Внесённые расходы учитываются и у невыполненных или отменённых заказов. Суммы с отметкой «Уже включён» повторно не вычитаются.</p>
     <p class="eq-hint" id="finance-undated" hidden></p>
     <details class="finance-detail" open><summary>По заказам <span id="finance-order-count"></span></summary><div id="finance-orders"></div></details>
     <details class="finance-detail" open><summary>По технике <span id="finance-machine-count"></span></summary><p class="eq-hint">Если машин несколько, сумма заказа делится поровну между ними. Заказы без привязки показаны отдельной строкой.</p><div id="finance-machines"></div></details>
     <details class="finance-detail"><summary>Отдельные расходы техники <span id="finance-journal-count"></span></summary><div id="finance-journal"></div></details>
   </div>
+  <section id="cash-panel" class="order-item cash-panel" aria-labelledby="cash-title" hidden>
+    <div class="order-heading"><div><h2 id="cash-title">Фактические оплаты</h2><p>Поступления и возвраты по дате операции, отдельно от расчётной прибыли.</p></div><button id="cash-refresh" type="button" class="secondary">Обновить оплаты</button></div>
+    <p id="cash-status" class="eq-hint" role="status"></p>
+    <div id="cash-values" hidden>
+      <dl class="order-facts cash-totals">
+        <div><dt>Поступило за период</dt><dd id="cash-received"></dd></div>
+        <div><dt>Возвращено за период</dt><dd id="cash-refunded"></dd></div>
+        <div><dt>Поступило за вычетом возвратов</dt><dd id="cash-net"></dd></div>
+        <div><dt>Остаток по выполненным с записями</dt><dd id="cash-due"></dd></div>
+      </dl>
+      <p class="eq-hint">Остаток на сегодня считается по выполненным заказам, в которых уже есть записи об оплатах. Даты периода на него не влияют. Добавляйте поступления и возвраты через карточку заказа.</p>
+      <p id="cash-unrecorded" class="eq-hint" hidden></p>
+      <details class="finance-detail"><summary>Оплаты и возвраты за период</summary><div id="cash-entries"></div></details>
+    </div>
+  </section>
 </section>
+<dialog id="payment-dialog" class="order-dialog" aria-labelledby="payment-title">
+  <div class="dialog-head"><h2 id="payment-title">Оплаты по заказу</h2><button class="secondary" type="button" id="payment-close">Закрыть</button></div>
+  <p id="payment-order"></p><p id="payment-balance" role="status"></p>
+  <div id="payment-history"></div>
+  <form id="payment-form">
+    <fieldset id="payment-fields">
+      <legend>Записать операцию</legend>
+      <div class="order-form-grid">
+        <label class="order-field">Операция<select name="kind"><option value="receipt">Поступление / аванс</option><option value="refund">Возврат</option></select></label>
+        <label class="order-field">Дата<input type="date" name="paid_on" min="2000-01-01" required></label>
+        <label class="order-field">Сумма, ₽<input type="number" name="amount" min="0.01" max="999999999999.99" step="0.01" inputmode="decimal" required></label>
+        <label class="order-field">Способ оплаты<select name="method"><option value="transfer">Перевод</option><option value="cash">Наличные</option><option value="card">Карта</option><option value="other">Другой</option></select></label>
+        <label class="order-field full-width">Примечание / причина возврата<textarea name="note" maxlength="500" rows="2"></textarea></label>
+      </div>
+    </fieldset>
+    <p class="eq-hint">Записывайте только уже полученные или возвращённые деньги. CRM не проводит платежи.</p>
+    <p id="payment-error" class="order-error" role="alert"></p><p id="payment-message" role="status"></p>
+    <div class="form-actions"><button class="primary" id="payment-submit" type="submit">Записать</button></div>
+  </form>
+</dialog>
 <footer><span>Моя спецтехника</span><span>Простое управление большим делом.</span></footer></main>
 <script>
 const sections={orders:['Заказы','Все заявки и аренды в одном разделе.','Заказов пока нет','Здесь будет список заказов: клиент, техника, даты аренды и статус. Добавление заказов появится на следующем этапе.','orders'],equipment:['Техника','Ваш парк спецтехники и его доступность.','Техника ещё не добавлена','Здесь будут карточки машин и информация об их занятости. Добавление техники появится на следующем этапе.','truck'],finance:['Финансы','Результат по заказам и технике.','','','money']};
@@ -109,4 +144,6 @@ function render(){const key=location.hash.slice(1);const data=sections[key];docu
 <script src="./equipment-usage.js"></script>
 <script src="./finance-core.js"></script>
 <script src="./finance.js"></script>
+<script src="./payments-core.js"></script>
+<script src="./payments.js"></script>
 </body></html>
