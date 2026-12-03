@@ -11,7 +11,7 @@ const stamp='2026-12-01T12:00:00.000Z';
 const order=(n,owner,client_name,order_date,status,amount,expenses)=>({id:id(n),user_id:owner,created_at:stamp,client_name,order_date,status,amount,expenses,phone:'private fixture phone',address:'private fixture address'});
 const rows={
  crm_order_payments:[],
- orders:[order(1,A,'Готовый заказ','2026-12-01','Выполнен',10000.01,1000),order(2,A,'Открытый заказ','2026-12-03','В работе',5000,200),order(3,A,'Отменённый заказ','2026-12-31','Отменён',7000,80),order(4,B,'Данные другого владельца','2026-12-03','Выполнен',999999,0)],
+ orders:[order(1,A,'Готовый заказ','2026-12-01','Выполнен',10000.01,1000),order(2,A,'Открытый заказ','2026-12-03','В работе',5000,200),order(3,A,'Отменённый заказ','2026-12-31','Отменён',7000,80),order(4,B,'Данные другого владельца','2026-12-03','Выполнен',999999,0),order(5,A,'Старый заказ без оплат','2025-11-30','Выполнен',4000,0)],
  equipment:[{id:id(11),user_id:A,name:'Rippa'},{id:id(12),user_id:A,name:'МКСМ'}],
  equipment_order_links:[{user_id:A,order_id:id(1),equipment_id:id(11),work_hours:4},{user_id:A,order_id:id(1),equipment_id:id(12),work_hours:5}],
  order_contractors:[{id:id(21),user_id:A,order_id:id(1),amount:250,accounting_mode:'additional'},{id:id(22),user_id:A,order_id:id(1),amount:70,accounting_mode:'in_order'}],
@@ -144,20 +144,54 @@ const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
   await p.getByText('Оплаты и возвраты за период',{exact:true}).click();
   await p.locator('#cash-entries').getByText('Ошибочная запись: Дублирующая запись').waitFor();
   await p.locator('#finance-content').waitFor();
-  await value('finance-profit','8070,01₽');
+  await value('finance-profit','12070,01₽');
   await p.locator('#finance-from').fill('2025-12-03');
   await p.locator('#finance-to').fill('2025-12-03');
   await p.locator('#finance-to').dispatchEvent('change');
   await value('cash-net','−50₽');await value('cash-due','7050,01₽');
+  const due=p.locator('#cash-due-list'), reconcile=p.locator('#cash-reconcile-list');
+  const workButton=(scope,name)=>scope.getByRole('button',{name:new RegExp('Оплаты: '+name)});
+  await workButton(due,'Готовый заказ').waitFor();
+  assert.match(compact(await due.locator('.cash-worklist-order').textContent()),/Заказ10000,01₽Полученозавычетомвозвратов2950₽Осталось7050,01₽/);
+  assert.equal(await due.getByText('Старый заказ без оплат',{exact:true}).count(),0);
+  assert.equal(await due.getByText('Открытый заказ',{exact:true}).count(),0);
+  assert.equal(await due.getByText('Отменённый заказ',{exact:true}).count(),0);
+  await workButton(due,'Готовый заказ').click();
+  assert.equal(await p.evaluate(()=>location.hash),'#finance');
+  assert.match(await dlg.locator('#payment-order').textContent(),/Готовый заказ · 01.12.2026/);
+  await dlg.getByText('Ошибочная запись: Дублирующая запись').waitFor();
+  await dlg.getByRole('button',{name:'Закрыть',exact:true}).click();
+  await reconcile.getByText(/Нужно сверить/).first().click();
+  await workButton(reconcile,'Старый заказ без оплат').click();
+  assert.match(await dlg.locator('#payment-order').textContent(),/Старый заказ без оплат · 30.11.2025/);
+  await fill('receipt','1000','2025-12-01');await submit.click();await saved(1,'Осталось:3000₽');
+  await dlg.getByRole('button',{name:'Закрыть',exact:true}).click();
+  await workButton(due,'Старый заказ без оплат').waitFor();
+  await reconcile.getByText('Нет выполненных заказов, где нужно сверить оплаты.',{exact:true}).waitFor();
+  await p.waitForFunction(()=>document.activeElement?.id==='cash-reconcile-title');
+  await value('cash-net','−50₽');await value('cash-due','10050,01₽');
+  assert.deepEqual(await due.locator('.cash-worklist-name strong').allTextContents(),['Готовый заказ','Старый заказ без оплат']);
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),true);
   await p.getByRole('navigation').getByRole('button',{name:'Заказы',exact:true}).click();
   await p.locator('#logout').click();await p.locator('#auth-panel').waitFor();
   await p.getByRole('navigation').getByRole('button',{name:'Финансы',exact:true}).click();
   assert.equal(await p.locator('#cash-panel').isVisible(),false);
   assert.equal(await p.locator('#cash-net').textContent(),'');
-  assert.equal(requests.filter(([method,p])=>method==='POST'&&p==='/rest/v1/rpc/crm_record_order_payment').length,5);
+  assert.equal(requests.filter(([method,p])=>method==='POST'&&p==='/rest/v1/rpc/crm_record_order_payment').length,6);
   assert.equal(requests.filter(([method,p])=>method==='POST'&&p==='/rest/v1/rpc/crm_void_order_payment').length,2);
+  assert.equal(await p.locator('#cash-due-orders').textContent(),'');
+  assert.equal(await p.locator('#cash-reconcile-orders').textContent(),'');
+  await p.getByRole('navigation').getByRole('button',{name:'Заказы',exact:true}).click();
+  await login('other@example.test');
+  await p.getByRole('navigation').getByRole('button',{name:'Финансы',exact:true}).click();
+  await p.locator('#cash-values').waitFor();
+  await p.locator('#cash-reconcile-title').click();
+  await workButton(reconcile,'Данные другого владельца').waitFor();
+  await p.setViewportSize({width:1280,height:840});
+  assert.equal(await workButton(reconcile,'Данные другого владельца').isVisible(),true);
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),true);
+  assert.equal(await reconcile.getByText('Старый заказ без оплат',{exact:true}).count(),0);
   assert.deepEqual(errors,[]);
-  console.log('PASS payment UI: advance, second receipt, same-ID retry after lost reply, refund rejection and valid refund, finance filters, calculated profit unchanged, mobile, logout, legacy API and repeat-safe correction with audit trail.');
+  console.log('PASS payment UI: advance, second receipt, same-ID retry after lost reply, refund rejection and valid refund, finance filters, calculated profit unchanged, mobile, logout, legacy API and repeat-safe corrections, finance worklists, direct modal, live list transition, focus and account isolation.');
  } finally {await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

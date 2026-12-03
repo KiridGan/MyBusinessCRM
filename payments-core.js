@@ -24,7 +24,8 @@
       update(byOrder.get(e.order_id),e);
       if (inPeriod) update(period,e);
     }
-    let completedDue=0n, completedOpen=0, completedUnrecorded=0n, unrecordedCount=0;
+    let completedDue=0n, completedUnrecorded=0n;
+    const dueOrders=[], reconcileOrders=[];
     for (const o of orders) {
       const recorded=byOrder.has(o.id), row=byOrder.get(o.id)||zero();
       if (row.net<0n) throw Error('payment-negative-net');
@@ -35,11 +36,15 @@
       row.status=cancelled ? 'Отменён' : row.overpaid>0n ? 'Переплата' : row.remaining===0n ? 'Оплачен' : row.net>0n ? 'Частично оплачен' : recorded ? 'Не оплачен' : 'Оплаты не внесены';
       byOrder.set(o.id,row);
       if (o.status==='Выполнен' && row.remaining>0n) {
-        if(recorded){completedDue+=row.remaining;completedOpen++;}
-        else{completedUnrecorded+=row.remaining;unrecordedCount++;}
+        const item={id:o.id,price,net:row.net,remaining:row.remaining};
+        if(recorded){completedDue+=row.remaining;dueOrders.push(item);}
+        else{completedUnrecorded+=row.remaining;reconcileOrders.push(item);}
       }
     }
-    return {period, byOrder, selected:selected.sort((a,b)=>b.paid_on.localeCompare(a.paid_on)||String(b.created_at||'').localeCompare(String(a.created_at||''))||b.id.localeCompare(a.id)),completedDue,completedOpen,completedUnrecorded,unrecordedCount};
+    const compare=(a,b)=>a.remaining===b.remaining?a.id.localeCompare(b.id):a.remaining>b.remaining?-1:1;
+    dueOrders.sort(compare);
+    reconcileOrders.sort(compare);
+    return {period, byOrder, selected:selected.sort((a,b)=>b.paid_on.localeCompare(a.paid_on)||String(b.created_at||'').localeCompare(String(a.created_at||''))||b.id.localeCompare(a.id)),completedDue,completedOpen:dueOrders.length,completedUnrecorded,unrecordedCount:reconcileOrders.length,dueOrders,reconcileOrders};
   }
   globalThis.CRMPaymentsCore={summarize};
 })();

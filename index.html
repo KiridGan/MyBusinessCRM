@@ -103,8 +103,17 @@
         <div><dt>Поступило за вычетом возвратов</dt><dd id="cash-net"></dd></div>
         <div><dt>Остаток по выполненным с записями</dt><dd id="cash-due"></dd></div>
       </dl>
-      <p class="eq-hint">Остаток на сегодня считается по выполненным заказам, в которых уже есть записи об оплатах. Даты периода на него не влияют. Добавляйте поступления и возвраты через карточку заказа.</p>
-      <p id="cash-unrecorded" class="eq-hint" hidden></p>
+      <p class="eq-hint">Эти списки показывают состояние на сегодня по выполненным заказам. Выбранный период меняет только журнал поступлений и возвратов.</p>
+      <details class="finance-detail" id="cash-due-list" open>
+        <summary id="cash-due-title">Кто ещё должен</summary>
+        <p class="eq-hint">Остатки по заказам, где есть записи об оплатах. Сначала самые крупные.</p>
+        <div id="cash-due-orders"></div>
+      </details>
+      <details class="finance-detail" id="cash-reconcile-list">
+        <summary id="cash-reconcile-title">Нужно сверить</summary>
+        <p class="eq-hint">У этих заказов нет действующих записей об оплате. Сумма заказа не считается долгом, пока не сверите поступления.</p>
+        <div id="cash-reconcile-orders"></div>
+      </details>
       <details class="finance-detail"><summary>Оплаты и возвраты за период</summary><div id="cash-entries"></div></details>
     </div>
   </section>

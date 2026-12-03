@@ -33,3 +33,14 @@ assert.equal(partial.period.received,0n);
 assert.equal(partial.byOrder.get('a').net,295000n);
 assert.equal(partial.completedDue,705001n);
 console.log('PASS financial correction math: excludes by original date, retains audit history and does not invent a confirmed debt.');
+
+assert.deepEqual(s.dueOrders,[{id:'a',price:1000001n,net:495000n,remaining:505001n}]);
+assert.deepEqual(s.reconcileOrders,[{id:'f',price:200000n,net:0n,remaining:200000n}]);
+assert.deepEqual(fixed.reconcileOrders.map(x=>x.id),['a','f']);
+assert.deepEqual(summarize(orders,entries,{from:'2027-01-01'}).dueOrders,s.dueOrders);
+const sorted=summarize([o('x','Выполнен',10),o('y','Выполнен',10),o('z','Выполнен',20),o('w','Выполнен',20)],
+ [e('px','x','receipt',1,'2026-12-01'),e('py','y','receipt',1,'2026-12-01'),e('pz','z','receipt',1,'2026-12-01'),
+   e('pw','w','receipt',20,'2026-12-01')]);
+assert.deepEqual(sorted.dueOrders.map(x=>x.id),['z','x','y']);
+assert.equal(sorted.completedDue,sorted.dueOrders.reduce((n,x)=>n+x.remaining,0n));
+console.log('PASS worklists: sorting, exact sums, separate unrecorded orders, independent of period.');
