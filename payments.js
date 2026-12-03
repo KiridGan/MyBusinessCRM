@@ -9,7 +9,7 @@
   const rubles=new Intl.NumberFormat('ru-RU');
   const cols='id,user_id,order_id,kind,paid_on,amount,method,note,created_at';
   let runtime=globalThis.CRMRuntime, generation=0, state='idle', entries=[], cashOrders=[], loading=false;
-  let active=null, submitting=false, attempt=null, uncertain=false;
+  let active=null, submitting=false, attempt=null, uncertain=false, financeOrigin=null;
   let correctionsAvailable=false, correcting=null, correctionPending=false, correctionUncertain=false;
   const kindLabel=x=>x.kind==='refund'?'Возврат':'Поступление';
   function money(n) {
@@ -22,11 +22,18 @@
   function date(d) {return d.split('-').reverse().join('.');}
   function today() {const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
   function orders() {return runtime?.getOrders?.() || [];}
+  function inFinance(){return location.hash==='#finance';}
+  function paymentOrders(){return inFinance()?cashOrders:orders();}
+  function orderName(o){return o.client_name||o.client||'Без имени';}
+  function orderDay(o){
+    const d=o.order_date||o.date;
+    return /^\d{4}-\d{2}-\d{2}$/.test(d||'')?date(d):'Дата не указана';
+  }
   function owner() {return runtime?.store?.mode==='cloud'?runtime.user?.id:null;}
   function relevant(){return ['#orders','#finance'].includes(location.hash);}
   function isMissing(e){return ['42P01','PGRST205'].includes(String(e?.code||''));}
   function readOrdersSummary(){
-    const os=orders(), ids=new Set(os.map(o=>o.id));
+    const os=paymentOrders(), ids=new Set(os.map(o=>o.id));
     return CRMPaymentsCore.summarize(os,entries.filter(e=>ids.has(e.order_id)));
   }
   function updateForm(){
@@ -76,10 +83,10 @@
   }
   function displayOrder(){
     if(!active||!dialog.open)return;
-    const o=orders().find(o=>o.id===active);
+    const o=paymentOrders().find(o=>o.id===active);
     let row=null;
     try{if(state==='ready'&&o)row=readOrdersSummary().byOrder.get(o.id);}catch{/* Hide unsound totals. */}
-    $('payment-order').textContent=o?o.client+' · '+date(o.date):'Заказ недоступен';
+    $('payment-order').textContent=o?orderName(o)+' · '+orderDay(o):'Заказ недоступен';
     if(row){
       $('payment-balance').textContent='Получено за вычетом возвратов: '+money(row.net)+(row.remaining===null?' · Заказ отменён':row.overpaid>0n?' · Переплата: '+money(row.overpaid):' · Осталось: '+money(row.remaining));
       const history=entries.filter(e=>e.order_id===active).sort((a,b)=>b.paid_on.localeCompare(a.paid_on)||b.created_at.localeCompare(a.created_at));
@@ -109,6 +116,33 @@
       card.append(n);
     }
   }
+  function worklist(kind,items,total){
+    const due=kind==='due', id='cash-'+kind;
+    const label=due?'Кто ещё должен':'Нужно сверить';
+    $(id+'-title').textContent=label+' · '+items.length+(items.length?' · '+money(total):'');
+    const box=$(id+'-orders'); box.replaceChildren();
+    if(!items.length){box.append(el('p',due?'Нет выполненных заказов с остатком по внесённым оплатам.':'Нет выполненных заказов, где нужно сверить оплаты.','eq-hint'));return;}
+    const idx=new Map(cashOrders.map(o=>[o.id,o]));
+    const list=el('ul',undefined,'cash-worklist');
+    for(const item of items){
+      const o=idx.get(item.id);
+      if(!o)throw Error('payment-order-missing');
+      const li=el('li',undefined,'cash-worklist-order');
+      const who=el('div',undefined,'cash-worklist-name');
+      who.append(el('strong',orderName(o)),el('span',orderDay(o)));
+      const amounts=el('dl');
+      const metrics=due?[['Заказ',item.price],['Получено за вычетом возвратов',item.net],['Осталось',item.remaining]]:[['Сумма заказа',item.price]];
+      for(const [name,value] of metrics){
+        const div=el('div');div.append(el('dt',name),el('dd',money(value)));amounts.append(div);
+      }
+      const button=el('button','Оплаты','secondary');
+      button.type='button';button.dataset.cashOrder=item.id;
+      button.setAttribute('aria-label','Оплаты: '+orderName(o)+', '+orderDay(o));
+      button.addEventListener('click',()=>openOrder(item.id,kind));
+      li.append(who,amounts,button);list.append(li);
+    }
+    box.append(list);
+  }
   function displayCash(){
     const show=!!owner()&&location.hash==='#finance';
     $('cash-panel').hidden=!show;
@@ -129,19 +163,22 @@
     status.textContent=(count?'Операций за выбранный период: '+count+'.':'За выбранный период оплат и возвратов нет.')+
       (excluded?' Ошибочных записей исключено: '+excluded+'.':'');
     for(const [id,n] of [['cash-received',p.received],['cash-refunded',p.refunded],['cash-net',p.net],['cash-due',report.completedDue]]) $(id).textContent=money(n);
-    $('cash-unrecorded').hidden=!report.unrecordedCount;
-    $('cash-unrecorded').textContent=report.unrecordedCount?'Выполнено заказов без записей об оплате: '+report.unrecordedCount+' на '+money(report.completedUnrecorded)+'. Это не подтверждённый долг.':'';
+    worklist('due',report.dueOrders,report.completedDue);
+    worklist('reconcile',report.reconcileOrders,report.completedUnrecorded);
     table('cash-entries',report.selected,true);
     $('cash-values').hidden=false;
   }
   function render(){displayCards();displayCash();displayOrder();}
   function reset(){
-    generation++;loading=false;state='idle';entries=[];cashOrders=[];active=null;attempt=null;uncertain=false;submitting=false;
+    generation++;loading=false;state='idle';entries=[];cashOrders=[];active=null;financeOrigin=null;attempt=null;uncertain=false;submitting=false;
     correctionsAvailable=false;resetCorrection();$('payment-correction-result').textContent='';
     if(dialog.open)dialog.close();
     form.reset(); $('payment-history').replaceChildren();$('payment-order').textContent='';$('payment-balance').textContent='';
-    $('cash-entries').replaceChildren();
-    for(const id of ['cash-received','cash-refunded','cash-net','cash-due','cash-status','cash-unrecorded']) $(id).textContent='';
+    for(const id of ['cash-entries','cash-due-orders','cash-reconcile-orders']) $(id).replaceChildren();
+    $('cash-due-title').textContent='Кто ещё должен';
+    $('cash-reconcile-title').textContent='Нужно сверить';
+    $('cash-due-list').open=true;$('cash-reconcile-list').open=false;
+    for(const id of ['cash-received','cash-refunded','cash-net','cash-due','cash-status']) $(id).textContent='';
     render();
   }
   async function readPayments(api,uid){
@@ -163,7 +200,7 @@
       const api=CRMEquipmentCore.create(runtime.store);
       const [paymentResult,reportOrders]=await Promise.all([
         readPayments(api,uid),
-        finance?api.all('orders',uid,'id,user_id,client_name,amount,status'):Promise.resolve([])
+        finance?api.all('orders',uid,'id,user_id,client_name,order_date,amount,status'):Promise.resolve([])
       ]);
       if(token!==generation||uid!==owner())return;
       if(finance)CRMPaymentsCore.summarize(reportOrders,paymentResult.rows);
@@ -177,8 +214,9 @@
     form.elements.note.required=false;
     $('payment-error').textContent='';
   }
-  function openOrder(id){
-    if(state!=='ready'||!orders().some(o=>o.id===id))return;
+  function openOrder(id,source=null){
+    if(dialog.open||state!=='ready'||!paymentOrders().some(o=>o.id===id))return;
+    financeOrigin=source;
     active=id;resetDraft();resetCorrection();$('payment-correction-result').textContent='';$('payment-message').textContent='';dialog.showModal();displayOrder();
   }
   function allowClose(){
@@ -201,10 +239,15 @@
   form.elements.kind.addEventListener('change',()=>{form.elements.note.required=form.elements.kind.value==='refund';});
   $('payment-close').addEventListener('click',()=>{if(allowClose())dialog.close();});
   dialog.addEventListener('cancel',e=>{if(!allowClose())e.preventDefault();});
-  dialog.addEventListener('close',()=>{if(!submitting&&!correctionPending){
-    const stale=correctionUncertain;
-    active=null;attempt=null;uncertain=false;resetCorrection();$('payment-history').replaceChildren();
-    if(stale)refresh();
+  dialog.addEventListener('close',async ()=>{if(!dialog.open&&!submitting&&!correctionPending){
+    const stale=correctionUncertain, origin=financeOrigin, id=active, uid=owner();
+    active=null;financeOrigin=null;attempt=null;uncertain=false;resetCorrection();$('payment-history').replaceChildren();
+    if(stale)await refresh();
+    if(origin&&uid===owner()&&inFinance()&&!dialog.open){
+      const controls=$('cash-'+origin+'-orders').querySelectorAll('button[data-cash-order]');
+      const target=[...controls].find(x=>x.dataset.cashOrder===id)||$('cash-'+origin+'-title');
+      (state==='ready'?target:$('cash-refresh')).focus();
+    }
   }});
   form.addEventListener('submit',async e=>{
     e.preventDefault();if(!active||submitting||correcting||!owner()||state!=='ready')return;

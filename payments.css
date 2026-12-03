@@ -13,3 +13,16 @@
 #payment-correction h3 { margin:.15rem 0 }
 .payment-corrected-note { display:block; font-size:.875rem; white-space:normal; overflow-wrap:anywhere; margin-top:.25rem; max-width:32ch }
 .payment-error-action { display:block; margin-top:.35rem }
+.cash-worklist { list-style:none; padding:0; margin:.6rem 0 0 }
+.cash-worklist-order { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,2.4fr) auto; align-items:center; gap:.65rem; border-top:1px solid var(--line); padding:.75rem 0 }
+.cash-worklist-name { overflow-wrap:anywhere }
+.cash-worklist-name span { display:block; font-size:.875rem; color:#53614c }
+.cash-worklist-order dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(7rem,1fr)); gap:.4rem .8rem; margin:0 }
+.cash-worklist-order dl div { min-width:0 }
+.cash-worklist-order dt { font-size:.83rem; color:#53614c }
+.cash-worklist-order dd { margin:0; overflow-wrap:anywhere; font-weight:650; font-variant-numeric:tabular-nums }
+@media(max-width:650px) {
+  .cash-worklist-order { grid-template-columns:minmax(0,1fr); align-items:start }
+  .cash-worklist-order dl { grid-template-columns:repeat(auto-fit,minmax(5rem,1fr)) }
+  .cash-worklist-order button { justify-self:start }
+}
