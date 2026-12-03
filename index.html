@@ -113,6 +113,15 @@
   <div class="dialog-head"><h2 id="payment-title">Оплаты по заказу</h2><button class="secondary" type="button" id="payment-close">Закрыть</button></div>
   <p id="payment-order"></p><p id="payment-balance" role="status"></p>
   <div id="payment-history"></div>
+  <form id="payment-correction" hidden>
+    <h3>Отметить ошибочную запись</h3>
+    <p id="payment-correction-entry"></p>
+    <p class="eq-hint">Запись останется в истории, но больше не войдёт в остаток и отчёт за исходную дату. Деньги не возвращаются. Пометку отменить нельзя; если нужно, внесите верную оплату новой записью.</p>
+    <label class="order-field">Причина исправления<textarea id="payment-correction-reason" required maxlength="500" rows="2"></textarea></label>
+    <p id="payment-correction-error" class="order-error" role="alert"></p>
+    <div class="form-actions"><button type="button" class="secondary" id="payment-correction-back">Назад</button><button type="submit" class="primary" id="payment-correction-submit">Отметить ошибку</button></div>
+  </form>
+  <p id="payment-correction-result" role="status"></p>
   <form id="payment-form">
     <fieldset id="payment-fields">
       <legend>Записать операцию</legend>

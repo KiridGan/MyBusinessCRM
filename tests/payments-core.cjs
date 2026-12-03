@@ -20,3 +20,16 @@ assert.equal(summarize(orders,entries,{from:'2027-01-01'}).completedDue,s.comple
 assert.throws(()=>summarize(orders,[...entries,entries[0]]),/invalid-row/);
 assert.throws(()=>summarize(orders,[e('x','a','refund',100,'2026-12-01')]),/negative-net/);
 console.log('PASS payment math: advances, partial receipts, refunds, overpayment, cancellation, period cash and outstanding completed orders.');
+
+const marked={reason:'Дубль'};
+const fixed=summarize(orders,entries.map(x=>['1','2','3'].includes(x.id)?{...x,correction:marked}:x),{from:'2026-11-30',to:'2026-12-01'});
+assert.deepEqual(fixed.period,{received:0n,refunded:0n,net:0n});
+assert.equal(fixed.selected.length,2);
+assert.equal(fixed.byOrder.get('a').status,'Оплаты не внесены');
+assert.equal(fixed.completedDue,0n);
+assert.equal(fixed.completedUnrecorded,1200001n);
+const partial=summarize(orders,entries.map(x=>x.id==='2'?{...x,correction:marked}:x),{from:'2026-12-01',to:'2026-12-01'});
+assert.equal(partial.period.received,0n);
+assert.equal(partial.byOrder.get('a').net,295000n);
+assert.equal(partial.completedDue,705001n);
+console.log('PASS financial correction math: excludes by original date, retains audit history and does not invent a confirmed debt.');

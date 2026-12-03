@@ -9,3 +9,7 @@
 #payment-dialog .dialog-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem }
 #payment-dialog .finance-scroll { max-height:16rem; overflow:auto }
 @media(max-width:930px) { .cash-totals { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+#payment-correction { border:1px solid var(--line); border-radius:10px; padding:.75rem; margin-top:.7rem }
+#payment-correction h3 { margin:.15rem 0 }
+.payment-corrected-note { display:block; font-size:.875rem; white-space:normal; overflow-wrap:anywhere; margin-top:.25rem; max-width:32ch }
+.payment-error-action { display:block; margin-top:.35rem }

@@ -17,12 +17,12 @@
     for (const e of entries) {
       if (!e.id || ids.has(e.id) || !orderIndex.has(e.order_id) || !/^\d{4}-\d{2}-\d{2}$/.test(e.paid_on||'')) throw Error('payment-invalid-row');
       ids.add(e.id);
+      const inPeriod=(!from || e.paid_on>=from) && (!to || e.paid_on<=to);
+      if (inPeriod) selected.push(e);
+      if (e.correction) continue;
       if (!byOrder.has(e.order_id)) byOrder.set(e.order_id,zero());
       update(byOrder.get(e.order_id),e);
-      if ((!from || e.paid_on>=from) && (!to || e.paid_on<=to)) {
-        update(period,e);
-        selected.push(e);
-      }
+      if (inPeriod) update(period,e);
     }
     let completedDue=0n, completedOpen=0, completedUnrecorded=0n, unrecordedCount=0;
     for (const o of orders) {
