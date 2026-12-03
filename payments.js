@@ -3,11 +3,15 @@
   'use strict';
   const $ = id=>document.getElementById(id);
   const dialog=$('payment-dialog'), form=$('payment-form'), fieldset=$('payment-fields'), submit=$('payment-submit');
+  const correctionForm=$('payment-correction'), correctionReason=$('payment-correction-reason');
+  const correctionSubmit=$('payment-correction-submit'), correctionBack=$('payment-correction-back');
   const methods={transfer:'Перевод',cash:'Наличные',card:'Карта',other:'Другой'};
   const rubles=new Intl.NumberFormat('ru-RU');
   const cols='id,user_id,order_id,kind,paid_on,amount,method,note,created_at';
   let runtime=globalThis.CRMRuntime, generation=0, state='idle', entries=[], cashOrders=[], loading=false;
   let active=null, submitting=false, attempt=null, uncertain=false;
+  let correctionsAvailable=false, correcting=null, correctionPending=false, correctionUncertain=false;
+  const kindLabel=x=>x.kind==='refund'?'Возврат':'Поступление';
   function money(n) {
     const sign=n<0n?'−':'', abs=n<0n?-n:n;
     return sign+rubles.format(abs/100n)+(abs%100n?','+String(abs%100n).padStart(2,'0'):'')+' ₽';
@@ -27,9 +31,14 @@
   }
   function updateForm(){
     const locked=state!=='ready'||submitting||uncertain;
-    fieldset.disabled=locked; submit.disabled=state!=='ready'||submitting;
+    fieldset.disabled=locked||!!correcting; submit.disabled=state!=='ready'||submitting||!!correcting;
     submit.textContent=submitting?'Сохраняем…':uncertain?'Проверить и повторить запись':'Записать';
-    $('payment-close').disabled=submitting;
+    $('payment-close').disabled=submitting||correctionPending;
+    correctionForm.hidden=!correcting;
+    correctionReason.disabled=correctionPending||correctionUncertain;
+    correctionBack.disabled=correctionPending;
+    correctionSubmit.disabled=correctionPending||state!=='ready';
+    correctionSubmit.textContent=correctionPending?'Сохраняем…':correctionUncertain?'Проверить и повторить':'Отметить ошибку';
   }
   function table(where, rows, includeOrder=false){
     const box=$(where);box.replaceChildren();
@@ -44,8 +53,22 @@
     for(const x of rows){
       const tr=el('tr');tr.append(el('td',date(x.paid_on)));
       if(includeOrder)tr.append(el('td',lookup.get(x.order_id)||'Заказ'));
-      tr.append(el('td',x.kind==='refund'?'Возврат':'Поступление'),el('td',methods[x.method]||'—'),
-        el('td',money(CRMFinanceCore.cents(x.amount)),x.kind==='refund'?'sum finance-negative':'sum'));
+      const op=el('td',kindLabel(x)), amount=el('td',undefined,x.kind==='refund'&&!x.correction?'sum finance-negative':'sum');
+      const value=money(CRMFinanceCore.cents(x.amount));
+      if(x.correction){
+        amount.append(el('s',value));
+        op.append(el('span','Ошибочная запись: '+x.correction.reason,'payment-corrected-note'));
+      }else{
+        amount.textContent=value;
+        if(!includeOrder&&correctionsAvailable&&!correcting&&!submitting&&!uncertain){
+          const btn=el('button','Исправить запись','secondary payment-error-action');
+          btn.type='button';
+          btn.setAttribute('aria-label','Исправить запись: '+kindLabel(x)+', '+value+', '+date(x.paid_on));
+          btn.addEventListener('click',()=>openCorrection(x.id));
+          op.append(btn);
+        }
+      }
+      tr.append(op,el('td',methods[x.method]||'—'),amount);
       if(!includeOrder)tr.append(el('td',x.note||'—'));
       tbody.append(tr);
     }
@@ -102,7 +125,9 @@
     try{report=CRMPaymentsCore.summarize(cashOrders,entries,{from,to});}
     catch{status.textContent='Не удалось сверить оплаты с заказами. Итоги скрыты.';return;}
     const p=report.period;
-    status.textContent=report.selected.length?'Операций за выбранный период: '+report.selected.length+'.':'За выбранный период оплат и возвратов нет.';
+    const count=report.selected.filter(x=>!x.correction).length, excluded=report.selected.length-count;
+    status.textContent=(count?'Операций за выбранный период: '+count+'.':'За выбранный период оплат и возвратов нет.')+
+      (excluded?' Ошибочных записей исключено: '+excluded+'.':'');
     for(const [id,n] of [['cash-received',p.received],['cash-refunded',p.refunded],['cash-net',p.net],['cash-due',report.completedDue]]) $(id).textContent=money(n);
     $('cash-unrecorded').hidden=!report.unrecordedCount;
     $('cash-unrecorded').textContent=report.unrecordedCount?'Выполнено заказов без записей об оплате: '+report.unrecordedCount+' на '+money(report.completedUnrecorded)+'. Это не подтверждённый долг.':'';
@@ -112,11 +137,23 @@
   function render(){displayCards();displayCash();displayOrder();}
   function reset(){
     generation++;loading=false;state='idle';entries=[];cashOrders=[];active=null;attempt=null;uncertain=false;submitting=false;
+    correctionsAvailable=false;resetCorrection();$('payment-correction-result').textContent='';
     if(dialog.open)dialog.close();
     form.reset(); $('payment-history').replaceChildren();$('payment-order').textContent='';$('payment-balance').textContent='';
     $('cash-entries').replaceChildren();
     for(const id of ['cash-received','cash-refunded','cash-net','cash-due','cash-status','cash-unrecorded']) $(id).textContent='';
     render();
+  }
+  async function readPayments(api,uid){
+    try{
+      const rows=await api.all('crm_order_payments',uid,cols+',correction:crm_order_payment_voids(reason,created_at)');
+      if(rows.some(row=>!Object.hasOwn(row,'correction')||(row.correction!==null&&
+        (!row.correction||typeof row.correction.reason!=='string'||!row.correction.reason.trim()))))throw Error('payment-correction-invalid');
+      return {rows,available:true};
+    }catch(error){
+      if(error?.code!=='PGRST200')throw error;
+      return {rows:await api.all('crm_order_payments',uid,cols),available:false};
+    }
   }
   async function refresh(){
     if(!owner()||!relevant()||loading)return;
@@ -124,13 +161,13 @@
     loading=true;state='loading';render();
     try{
       const api=CRMEquipmentCore.create(runtime.store);
-      const [payments,reportOrders]=await Promise.all([
-        api.all('crm_order_payments',uid,cols),
+      const [paymentResult,reportOrders]=await Promise.all([
+        readPayments(api,uid),
         finance?api.all('orders',uid,'id,user_id,client_name,amount,status'):Promise.resolve([])
       ]);
       if(token!==generation||uid!==owner())return;
-      if(finance)CRMPaymentsCore.summarize(reportOrders,payments);
-      entries=payments;cashOrders=reportOrders;state='ready';
+      if(finance)CRMPaymentsCore.summarize(reportOrders,paymentResult.rows);
+      entries=paymentResult.rows;correctionsAvailable=paymentResult.available;cashOrders=reportOrders;state='ready';
     }catch(e){if(token===generation){entries=[];cashOrders=[];state=isMissing(e)?'unavailable':'error';}}
     finally{if(token===generation){loading=false;render();}}
   }
@@ -142,10 +179,11 @@
   }
   function openOrder(id){
     if(state!=='ready'||!orders().some(o=>o.id===id))return;
-    active=id;resetDraft();$('payment-message').textContent='';dialog.showModal();displayOrder();
+    active=id;resetDraft();resetCorrection();$('payment-correction-result').textContent='';$('payment-message').textContent='';dialog.showModal();displayOrder();
   }
   function allowClose(){
-    if(submitting)return false;
+    if(submitting||correctionPending)return false;
+    if(correctionUncertain)return confirm('Исправление не подтверждено. После закрытия снова откройте историю и проверьте запись. Закрыть?');
     return !uncertain||confirm('Сохранение не подтверждено. Перед новой записью обновите историю, чтобы не продублировать оплату. Закрыть?');
   }
   function knownRejection(e){
@@ -163,9 +201,13 @@
   form.elements.kind.addEventListener('change',()=>{form.elements.note.required=form.elements.kind.value==='refund';});
   $('payment-close').addEventListener('click',()=>{if(allowClose())dialog.close();});
   dialog.addEventListener('cancel',e=>{if(!allowClose())e.preventDefault();});
-  dialog.addEventListener('close',()=>{if(!submitting){active=null;attempt=null;uncertain=false;$('payment-history').replaceChildren();}});
+  dialog.addEventListener('close',()=>{if(!submitting&&!correctionPending){
+    const stale=correctionUncertain;
+    active=null;attempt=null;uncertain=false;resetCorrection();$('payment-history').replaceChildren();
+    if(stale)refresh();
+  }});
   form.addEventListener('submit',async e=>{
-    e.preventDefault();if(!active||submitting||!owner()||state!=='ready')return;
+    e.preventDefault();if(!active||submitting||correcting||!owner()||state!=='ready')return;
     if(!attempt){
       if(!form.reportValidity())return;
       let c;
@@ -196,6 +238,60 @@
       if(owner()===uid&&active===target){submitting=false;updateForm();}
     }
     if(owner()===uid&&active===target&&!attempt) await refresh();
+  });
+  function resetCorrection(){
+    correcting=null;correctionPending=false;correctionUncertain=false;correctionForm.reset();
+    $('payment-correction-entry').textContent='';$('payment-correction-error').textContent='';
+    updateForm();
+  }
+  function openCorrection(id){
+    if(!correctionsAvailable||correcting||submitting||uncertain||state!=='ready')return;
+    const x=entries.find(x=>x.id===id&&x.order_id===active&&!x.correction);
+    if(!x)return;
+    $('payment-correction-result').textContent='';
+    correcting=id;
+    $('payment-correction-entry').textContent=[date(x.paid_on),kindLabel(x),money(CRMFinanceCore.cents(x.amount))].join(' · ');
+    displayOrder();correctionReason.focus();
+  }
+  correctionBack.addEventListener('click',async ()=>{
+    if(correctionPending)return;
+    const stale=correctionUncertain;
+    resetCorrection();
+    if(stale)await refresh();else displayOrder();
+    $('payment-history').querySelector('button')?.focus();
+  });
+  correctionForm.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(!correcting||correctionPending||submitting||state!=='ready'||!owner())return;
+    const ui=$('payment-correction-error'), reason=correctionReason.value.trim();
+    if(!reason){ui.textContent='Укажите причину исправления.';return;}
+    const uid=owner(), order=active, id=correcting;
+    correctionPending=true;ui.textContent='';updateForm();
+    try{
+      const result=await runtime.store.client.rpc('crm_void_order_payment',{p_payment_id:id,p_reason:reason});
+      if(owner()!==uid||active!==order||correcting!==id)return;
+      if(result.error)throw result.error;
+      if(result.data!==id)throw Error('correction-response-unconfirmed');
+      resetCorrection();
+      await refresh();
+      if(owner()===uid&&active===order)$('payment-correction-result').textContent=state==='ready'
+        ?'Запись отмечена как ошибочная и исключена из итогов.'
+        :'Запись отмечена. Не удалось обновить историю: закройте окно и повторите загрузку оплат.';
+    }catch(err){
+      if(owner()!==uid||active!==order||correcting!==id)return;
+      correctionPending=false;
+      correctionUncertain=!knownRejection(err)&&err?.code!=='23505';
+      if(err?.code==='23505'){
+        resetCorrection();await refresh();
+        if(owner()===uid&&active===order)$('payment-correction-result').textContent='Запись уже была отмечена как ошибочная.';
+        return;
+      }
+      ui.textContent=err?.code==='23514'?'После исправления возвраты превысят поступления. Проверьте записи возвратов по заказу.':
+        err?.code==='22023'?'Проверьте причину исправления.':
+        knownRejection(err)?errorText(err):
+        'Исправление не подтверждено. Повторите эту же отправку или вернитесь к истории.';
+      updateForm();
+    }
   });
   $('cash-refresh').addEventListener('click',refresh);
   for(const id of ['finance-from','finance-to'])$(id).addEventListener('change',displayCash);
