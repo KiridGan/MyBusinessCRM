@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Моя спецтехника</title>
+  <rect width="512" height="512" fill="#0b625d"/>
+  <g fill="#fff">
+    <rect x="131" y="305" width="224" height="55" rx="27.5"/>
+    <path d="M153 294v-55a15 15 0 0 1 15-15h47v-51a14 14 0 0 1 14-14h68l32 60v75zm82-73h70l-22-42h-48z" fill-rule="evenodd"/>
+    <path d="M310 173l34-29a11 11 0 0 1 16 2l38 62-18 11-32-53-27 24zM379 222l24-12 9 21a20 20 0 0 1-10 27l-36 18 2-23z"/>
+  </g>
+  <path d="M160 333h166" stroke="#0b625d" stroke-linecap="round" stroke-width="12"/>
+</svg>
