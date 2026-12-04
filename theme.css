@@ -1,0 +1,31 @@
+/* One palette for work surfaces; accents have consistent meanings. */
+:root {
+  color-scheme:light;
+  --bg:#f3f6f8;
+  --surface:#fff;
+  --surface-muted:#eaf0f4;
+  --ink:#1b2a31;
+  --muted:#4b5d68;
+  --line:#d9e1e6;
+  --control:#738895;
+  --nav:#22313a;
+  --nav-current:#354d59;
+  --nav-muted:#c8d5dc;
+  --nav-on:#f6fbff;
+  --accent:#0b625d;
+  --accent-hover:#084c48;
+  --on-accent:#fff;
+  --accent-soft:#e0f2ef;
+  --accent-soft-hover:#cee8e4;
+  --info:#244d76;
+  --info-soft:#e9f1f8;
+  --success:#175e3d;
+  --success-soft:#e6f4ea;
+  --warning:#784506;
+  --warning-soft:#fff2d6;
+  --danger:#9b2734;
+  --danger-soft:#fbe9eb;
+  --focus:#0b625d;
+  --focus-inverse:#a8e7dd;
+  --backdrop:#17252e99;
+}

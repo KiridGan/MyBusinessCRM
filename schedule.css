@@ -6,8 +6,8 @@
 .agenda-days { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap:.65rem; margin-top:.6rem }
 .agenda-day,.agenda-order { min-width:0; border:1px solid var(--line); padding:.65rem; border-radius:.6rem; overflow-wrap:anywhere }
 .agenda-day h3 { margin:.1rem 0 .45rem; font-size:1rem }
-.agenda-order { background:#fff; margin-top:.5rem }
-.agenda-meta { display:block; margin:.25rem 0 .4rem; font-size:.875rem; color:#53614c }
+.agenda-order { background:var(--surface); margin-top:.5rem }
+.agenda-meta { display:block; margin:.25rem 0 .4rem; font-size:.875rem; color:var(--muted) }
 .agenda-machine { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; padding:.4rem 0 0 }
 .agenda-machine button { font-size:.85rem; padding:.4rem .55rem }
-.agenda-warning { color:#8d3e12; font-weight:600 }
+.agenda-warning { color:var(--warning); font-weight:600 }

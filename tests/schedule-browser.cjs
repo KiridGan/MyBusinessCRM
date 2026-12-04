@@ -79,6 +79,10 @@ const rows={orders:[
   }
   await p.goto(origin+'/#orders');
   await login('a@example.test');
+  const status=p.locator('.status-pill[data-status="Согласован"]').first();
+  assert.equal(await status.textContent(),'Согласован');
+  assert.equal(await status.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(224, 242, 239)');
+  assert.equal(await p.locator('#add-order').evaluate(n=>getComputedStyle(n).color),'rgb(255, 255, 255)');
   await panel.locator('summary').click();
   const next=button('Ещё заказ на этот день');
   await next.waitFor();
