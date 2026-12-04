@@ -8,7 +8,8 @@
 /* Заказы: оформление в стиле главной страницы. */
 .primary,.secondary,.danger{border:0;border-radius:8px;padding:12px 18px;font:inherit;min-height:44px}.primary{background:var(--orange);color:#242b25;font-weight:600}.secondary{background:#edf0e7;color:var(--ink)}.danger{background:#fff0eb;color:#a33c28}.orders-toolbar{display:flex;gap:14px;align-items:end;margin:24px 0}.orders-toolbar label:first-child{flex:1}.orders-toolbar label{min-width:0}.order-field{display:flex;flex-direction:column;gap:6px;font-size:13px}.order-field input,.order-field select,.order-field textarea{width:100%;min-height:44px;border:1px solid #d5dbcd;border-radius:8px;padding:11px;background:#fff;color:var(--ink);font:inherit}.order-field textarea{resize:vertical}.storage-note{background:#e9eddf;border-radius:10px;padding:14px 18px;font-size:12px;color:#56624c}.order-list{display:grid;gap:16px}.order-item{background:#fff;border:1px solid var(--line);border-radius:14px;padding:24px;overflow-wrap:anywhere}.order-heading{display:flex;justify-content:space-between;gap:16px;align-items:start}.order-heading h2{font-size:19px;margin:0 0 4px}.status-pill{border-radius:20px;background:#eef1e7;color:#526146;padding:6px 12px;font-size:12px;white-space:nowrap}.order-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:22px 0}.order-facts dt{color:var(--muted);font-size:12px}.order-facts dd{margin:4px 0 0;font-size:14px;white-space:pre-wrap}.order-actions{display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:16px}.negative{color:#ad412b}.order-message{margin:14px 0;color:#59684d;font-size:13px}.order-error{color:#a33c28;white-space:pre-wrap}.order-dialog{border:1px solid var(--line);border-radius:16px;padding:26px;width:min(680px,calc(100% - 24px));max-height:90vh;color:var(--ink);background:var(--bg)}.order-dialog::backdrop{background:#17201788}.dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px}.dialog-heading h2{margin:0;font-size:23px}.close-dialog{border:0;background:transparent;font-size:26px;min-width:44px;min-height:44px}.order-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.full-width{grid-column:1/-1}.form-actions{display:flex;gap:12px;justify-content:flex-end;margin-top:20px}.profit-preview{padding:14px;background:#e9eddf;border-radius:8px;font-weight:600}.orders-count{font-size:13px;color:var(--muted);margin:16px 0}input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
 @media(max-width:760px){#orders-view .intro{flex-wrap:wrap}.orders-toolbar{flex-wrap:wrap}.orders-toolbar label{width:100%;flex:auto}.order-form-grid{grid-template-columns:1fr}.order-facts{grid-template-columns:1fr 1fr}.order-heading{flex-wrap:wrap}.order-item{padding:18px}.order-dialog{padding:20px}.form-actions{flex-wrap:wrap}.form-actions button{flex:1}}
-</style><link rel="stylesheet" href="./equipment.css"><link rel="stylesheet" href="./finance.css"><link rel="stylesheet" href="./payments.css"></head><body>
+</style><link rel="stylesheet" href="./equipment.css"><link rel="stylesheet" href="./finance.css"><link rel="stylesheet" href="./payments.css">
+<link rel="stylesheet" href="./schedule.css"></head><body>
 <svg style="display:none" aria-hidden="true"><symbol id="orders" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 10h6M9 14h6M9 18h3"/></symbol><symbol id="truck" viewBox="0 0 24 24"><path d="M2 6h12v12H2zM14 11h4l4 4v3h-8M17 11v5h5"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/></symbol><symbol id="money" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 9h18M7 15h4M16 15h1"/></symbol></svg>
 <aside><div class="brand"><span class="logo"><svg aria-hidden="true"><use href="#truck"/></svg></span><div>Моя спецтехника<small>УПРАВЛЕНИЕ АРЕНДОЙ</small></div></div><nav aria-label="Основные разделы"><button data-view="orders"><svg aria-hidden="true"><use href="#orders"/></svg>Заказы</button><button data-view="equipment"><svg aria-hidden="true"><use href="#truck"/></svg>Техника</button><button data-view="finance"><svg aria-hidden="true"><use href="#money"/></svg>Финансы</button></nav><div class="side-bottom"><b>Всё под контролем</b>Ваш бизнес — в одном месте.</div></aside>
 <main><header><span id="breadcrumb">Рабочее пространство / Главная</span><div class="user"><span>Мой бизнес</span><div class="avatar" aria-label="Мой бизнес">МБ</div></div></header>
@@ -30,6 +31,19 @@
 <form id="login-form"><div class="order-form-grid" style="margin-top:16px"><label class="order-field">Email<input id="login-email" type="email" autocomplete="username" required maxlength="254"></label><label class="order-field">Пароль<input id="login-password" type="password" autocomplete="current-password" required></label></div><p id="auth-error" class="order-error" role="alert"></p><button class="primary" type="submit" style="margin-top:16px">Войти</button></form></section>
 <div id="account-panel" class="order-item" hidden><div class="account-row"><div><b id="account-email"></b><p id="sync-state" class="orders-count" role="status"></p></div><div class="order-actions account-actions"><button class="secondary" id="reload-orders">Обновить</button><button class="secondary" id="logout">Выйти</button></div></div></div>
 <div id="migration-panel" class="order-item" hidden><h2 style="font-size:18px">Заказы из этого браузера</h2><p id="migration-description"></p><div class="order-actions" style="margin-top:16px"><button class="secondary" id="export-local">Скачать резервную копию</button><button class="primary" id="import-local">Перенести в аккаунт</button></div><p id="migration-message" class="order-message" role="status"></p></div>
+<details id="agenda-panel" class="order-item agenda" hidden>
+  <summary>График техники</summary>
+  <p class="eq-hint">График по дням. Время можно не указывать; наработка вносится отдельно.</p>
+  <div class="agenda-week-controls">
+    <button class="secondary" type="button" id="agenda-prev" aria-label="Предыдущая неделя">←</button>
+    <button class="secondary" type="button" id="agenda-now">Текущая неделя</button>
+    <button class="secondary" type="button" id="agenda-next" aria-label="Следующая неделя">→</button>
+    <strong id="agenda-range" aria-live="polite"></strong>
+  </div>
+  <p id="agenda-state" class="eq-hint" role="status"></p>
+  <button class="secondary" type="button" id="agenda-retry" hidden>Обновить график</button>
+  <div id="agenda-days" class="agenda-days"></div>
+</details>
 <div class="orders-toolbar"><label class="order-field">Поиск<input id="order-search" type="search" placeholder="Клиент, телефон, адрес, работы или техника"></label><label class="order-field">Статус<select id="order-filter"><option value="">Все статусы</option></select></label><button class="secondary" id="reset-filters">Сбросить</button></div>
 <p id="orders-count" class="orders-count" aria-live="polite"></p><div id="order-list" class="order-list"></div>
 <button class="back" data-view="home">← На главную</button></section>
@@ -41,6 +55,15 @@
 <label class="order-field">Вид работ<input name="work" maxlength="300"></label>
 <label class="order-field">Техника<input name="equipment" maxlength="300"></label>
 <label class="order-field">Дата *<input name="date" type="date" required></label>
+<div id="agenda-fields" class="full-width" hidden>
+  <label class="order-field" id="agenda-machine-field" hidden>Машина из парка<select name="agenda_machine"><option value="">Не выбрана</option></select></label>
+  <div class="agenda-time-fields">
+    <label class="order-field">С<input name="agenda_start" type="time" step="60"></label>
+    <label class="order-field">До<input name="agenda_end" type="time" step="60"></label>
+  </div>
+  <p class="eq-hint">Плановое время необязательно. Укажи оба времени или оставь оба пустыми.</p>
+  <p class="agenda-warning" id="agenda-warning" aria-live="polite" hidden></p>
+</div>
 <label class="order-field">Статус<select name="status" required></select></label>
 <label class="order-field">Стоимость, ₽ *<input name="cost" type="number" min="0" max="1000000000000" step="0.01" inputmode="decimal" required></label>
 <label class="order-field">Базовые расходы, ₽ *<input name="expenses" type="number" min="0" max="1000000000000" step="0.01" inputmode="decimal" value="0" required></label>
@@ -153,6 +176,7 @@ const sections={orders:['Заказы','Все заявки и аренды в �
 function render(){const key=location.hash.slice(1);const data=sections[key];document.getElementById('home').hidden=!!data;document.getElementById('detail').hidden=!data||key==='orders'||key==='equipment'||key==='finance';document.getElementById('finance-view').hidden=key!=='finance';document.getElementById('equipment-view').hidden=key!=='equipment';document.getElementById('orders-view').hidden=key!=='orders';document.querySelectorAll('nav button').forEach(b=>{b.classList.toggle('active',b.dataset.view===key);if(b.dataset.view===key)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});document.getElementById('breadcrumb').textContent='Рабочее пространство / '+(data?data[0]:'Главная');if(data){['detail-title','detail-sub','empty-title','empty-text'].forEach((id,i)=>document.getElementById(id).textContent=data[i]);document.getElementById('detail-icon').setAttribute('href','#'+data[4])}document.title=(data?data[0]+' — ':'')+'Моя спецтехника'}document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.view==='home'?'':b.dataset.view;window.scrollTo({top:0,behavior:'smooth'})}));window.addEventListener('hashchange',()=>{render();const title=document.querySelector('.view:not([hidden]) h1');title.setAttribute('tabindex','-1');title.focus({preventScroll:true})});render();
 </script><script src="./config.js"></script>
 <script src="./vendor/supabase.js"></script>
+<script src="./schedule-core.js"></script>
 <script src="./cloud.js"></script>
 <script src="./orders.js"></script>
 <script src="./equipment-core.js"></script>
@@ -164,4 +188,5 @@ function render(){const key=location.hash.slice(1);const data=sections[key];docu
 <script src="./finance.js"></script>
 <script src="./payments-core.js"></script>
 <script src="./payments.js"></script>
+<script src="./schedule.js"></script>
 </body></html>

@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+require('../schedule-core.js');
+const {interval,shift,monday,conflicts}=CRMScheduleCore;
+assert.equal(monday('2026-12-06'),'2026-11-30');
+assert.equal(shift('2026-12-31',1),'2027-01-01');
+assert.throws(()=>shift('2026-02-30',1));
+for(const [a,b,ok] of [['','',true],['09:00','12:00',true],['09:00','',false],['10:00','10:00',false],['18:00','09:00',false],['23:59','24:00',false]])assert.equal(interval(a,b),ok);
+const main={id:'a',date:'2026-12-04',status:'Согласован',plannedStart:'09:00',plannedEnd:'12:00'};
+const draft={...main,id:'b',status:'Новая заявка'};
+const links=[{equipment_id:'m',order_id:'a'}];
+assert.equal(conflicts(draft,['m'],[main],links,true).length,1);
+assert.deepEqual(conflicts({...draft,plannedStart:'12:00',plannedEnd:'13:00'},['m'],[main],links,true),[]);
+assert.equal(conflicts({...draft,plannedStart:'',plannedEnd:''},['m'],[main],links,true)[0].uncertain,true);
+assert.deepEqual(conflicts(draft,['x'],[main],links,true),[]);
+assert.deepEqual(conflicts(draft,['m'],[{...main,status:'Отменён'}],links,true),[]);
+assert.deepEqual(conflicts(main,['m'],[main],links,true),[]);
+console.log('PASS weekly agenda dates and collision rules: whole day, time windows, touching boundaries and separate machines.');
