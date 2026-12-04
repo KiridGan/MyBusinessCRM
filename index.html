@@ -92,10 +92,16 @@ nav button:not(.active):hover{background:var(--nav-current);color:var(--nav-on)}
 <label class="order-field">Телефон<input name="phone" type="tel" maxlength="60" autocomplete="tel"></label>
 <label class="order-field full-width">Адрес объекта<input name="address" maxlength="500"></label>
 <label class="order-field">Вид работ<input name="work" maxlength="300"></label>
-<label class="order-field">Техника<input name="equipment" maxlength="300"></label>
+<div class="order-machine-choice">
+  <div id="agenda-machine-field" hidden>
+    <div class="order-field"><label for="order-fleet-select">Техника</label><select id="order-fleet-select" name="agenda_machine" aria-describedby="agenda-machine-state"><option value="">Не выбрана</option></select></div>
+    <p id="agenda-machine-state" class="eq-hint" role="status"></p>
+    <button id="agenda-machine-retry" class="secondary" type="button" hidden>Обновить список техники</button>
+  </div>
+  <label class="order-field" id="order-equipment-text"><span id="order-equipment-label">Техника (вручную)</span><input name="equipment" maxlength="300"></label>
+</div>
 <label class="order-field">Дата *<input name="date" type="date" required></label>
 <div id="agenda-fields" class="full-width" hidden>
-  <label class="order-field" id="agenda-machine-field" hidden>Машина из парка<select name="agenda_machine"><option value="">Не выбрана</option></select></label>
   <div class="agenda-time-fields">
     <label class="order-field">С<input name="agenda_start" type="time" step="60"></label>
     <label class="order-field">До<input name="agenda_end" type="time" step="60"></label>
@@ -106,7 +112,7 @@ nav button:not(.active):hover{background:var(--nav-current);color:var(--nav-on)}
 <label class="order-field">Статус<select name="status" required></select></label>
 <label class="order-field">Стоимость, ₽ *<input name="cost" type="number" min="0" max="1000000000000" step="0.01" inputmode="decimal" required></label>
 <label class="order-field">Базовые расходы, ₽ *<input name="expenses" type="number" min="0" max="1000000000000" step="0.01" inputmode="decimal" value="0" required></label>
-<div class="profit-preview full-width">Расчётная прибыль: <output id="profit-preview" for="order-form">0 ₽</output></div><p id="order-cost-state" class="eq-hint full-width" role="status" hidden></p><p class="eq-hint full-width">Сначала сохраните заказ. Затем в его карточке в списке нажмите «Техника и подрядчики». Если сумма подрядчика уже внесена в базовые расходы, отметьте её там как «Уже включён», чтобы не вычесть повторно.</p>
+<div class="profit-preview full-width">Расчётная прибыль: <output id="profit-preview" for="order-form">0 ₽</output></div><p id="order-cost-state" class="eq-hint full-width" role="status" hidden></p><p class="eq-hint full-width">Фактические часы, другие машины и подрядчиков добавляют в карточке сохранённого заказа в «Техника и подрядчики». Если расходы на подрядчика уже внесены в базовые расходы, отметь их там как «Уже включён».</p>
 <label class="order-field full-width">Комментарий<textarea name="comment" rows="3" maxlength="5000"></textarea></label>
 </div><p style="font-size:12px;margin-top:14px">* Обязательные поля</p><p id="form-error" class="order-error" role="alert"></p><div class="form-actions"><button type="button" class="secondary" id="cancel-order">Отмена</button><button type="submit" class="primary">Сохранить заказ</button></div></form></dialog>
 <section id="equipment-view" class="view" hidden aria-labelledby="equipment-title">

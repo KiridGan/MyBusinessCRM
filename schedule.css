@@ -11,3 +11,8 @@
 .agenda-machine { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; padding:.4rem 0 0 }
 .agenda-machine button { font-size:.85rem; padding:.4rem .55rem }
 .agenda-warning { color:var(--warning); font-weight:600 }
+.order-machine-choice{min-width:0}
+.order-machine-choice select{width:100%}
+.order-machine-choice .eq-hint:not(:empty){margin:5px 0 0}
+.order-machine-choice .secondary{margin-top:5px}
+.order-machine-choice [hidden]{display:none}
