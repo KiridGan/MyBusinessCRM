@@ -63,7 +63,7 @@ const rows={orders:[
    await p.waitForFunction(()=>document.getElementById('sync-state').textContent.startsWith('Обновлено'));
   }
   await p.goto(origin+'/');
-  await p.getByRole('heading',{name:'Рабочий день'}).waitFor();
+  await p.getByRole('heading',{name:'Сводка на сегодня',exact:true}).waitFor();
   await p.getByRole('heading',{name:'Рабочий обзор после входа'}).waitFor();
   assert.equal(await p.locator('#home-cards').isVisible(),false);
   assert.equal(requests.filter(x=>x[1].startsWith('/rest/v1/')).length,0);
@@ -85,6 +85,8 @@ const rows={orders:[
   for(const width of [320,390,1280]){
     await p.setViewportSize({width,height:844});
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+    assert.ok(await p.locator('#home-title').evaluate(h=>parseFloat(getComputedStyle(h).fontSize)<=25));
+    assert.ok(await p.locator('.work-overview').evaluate(h=>h.getBoundingClientRect().height<=85));
   }
   if(process.env.HOME_PREVIEW) {
     await p.setViewportSize({width:390,height:844});
