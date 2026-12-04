@@ -1,0 +1,21 @@
+/* Important details and actions first on narrow screens. */
+#order-list .order-heading { align-items:start; gap:.3rem .75rem; margin-bottom:.55rem }
+.order-client { min-width:0 }
+.order-when { color:var(--muted); font-size:.875rem; font-variant-numeric:tabular-nums }
+.order-contacts { display:flex; flex-wrap:wrap; gap:.2rem 1rem; color:var(--muted); font-size:.88rem; margin:.2rem 0 .7rem }
+.order-contacts p { margin:0 }
+.order-quick-actions { display:flex; flex-wrap:wrap; align-items:stretch; gap:.4rem }
+.order-quick-actions > :empty { display:none }
+.order-quick-payments { display:contents }
+.order-quick-link,.order-quick-actions .order-quick-payment {
+  display:inline-flex; align-items:center; justify-content:center; min-height:44px;
+  padding:.42rem .85rem; border-radius:.58rem; background:var(--accent-soft); color:var(--accent);
+  text-decoration:none; font-weight:680; text-align:center;
+}
+.order-quick-link:hover,.order-quick-actions .order-quick-payment:hover { background:var(--accent-soft-hover) }
+.order-payment-summary p { margin:.55rem 0 0 }
+#order-list .order-facts { margin:1rem 0; padding-top:.85rem; border-top:1px solid var(--line); gap:.7rem 1rem }
+@media(max-width:650px) {
+  .order-quick-link,.order-quick-actions .order-quick-payment { flex:1 1 auto; padding:.4rem .55rem }
+  .order-contacts { display:grid; gap:.15rem }
+}

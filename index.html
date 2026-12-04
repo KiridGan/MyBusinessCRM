@@ -22,7 +22,7 @@ nav button:not(.active):hover{background:var(--nav-current);color:var(--nav-on)}
 .status-pill[data-status="Выполнен"]{color:var(--success);background:var(--success-soft)}
 .status-pill[data-status="Отменён"]{color:var(--muted);background:var(--surface-muted)}
 </style><link rel="stylesheet" href="./equipment.css"><link rel="stylesheet" href="./finance.css"><link rel="stylesheet" href="./payments.css">
-<link rel="stylesheet" href="./schedule.css"><link rel="stylesheet" href="./home.css"></head><body>
+<link rel="stylesheet" href="./schedule.css"><link rel="stylesheet" href="./home.css"><link rel="stylesheet" href="./order-card.css"></head><body>
 <svg style="display:none" aria-hidden="true"><symbol id="orders" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 10h6M9 14h6M9 18h3"/></symbol><symbol id="truck" viewBox="0 0 24 24"><path d="M2 6h12v12H2zM14 11h4l4 4v3h-8M17 11v5h5"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/></symbol><symbol id="money" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 9h18M7 15h4M16 15h1"/></symbol></svg>
 <aside><a class="brand home-brand" href="#" aria-label="Моя спецтехника, главная"><span class="logo"><svg aria-hidden="true"><use href="#truck"/></svg></span><div>Моя спецтехника<small>УПРАВЛЕНИЕ АРЕНДОЙ</small></div></a><nav aria-label="Основные разделы"><button data-view="orders"><svg aria-hidden="true"><use href="#orders"/></svg>Заказы</button><button data-view="equipment"><svg aria-hidden="true"><use href="#truck"/></svg>Техника</button><button data-view="finance"><svg aria-hidden="true"><use href="#money"/></svg>Финансы</button></nav><div class="side-bottom"><b>Всё под контролем</b>Ваш бизнес — в одном месте.</div></aside>
 <main><header><span id="breadcrumb">Рабочее пространство / Главная</span><div class="user"><span>Мой бизнес</span><div class="avatar" aria-label="Мой бизнес">МБ</div></div></header>
@@ -217,6 +217,7 @@ function render(){const key=location.hash.slice(1);const data=sections[key];docu
 <script src="./vendor/supabase.js"></script>
 <script src="./schedule-core.js"></script>
 <script src="./cloud.js"></script>
+<script src="./order-card-core.js"></script>
 <script src="./orders.js"></script>
 <script src="./equipment-core.js"></script>
 <script src="./equipment.js"></script>
