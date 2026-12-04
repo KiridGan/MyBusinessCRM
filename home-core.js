@@ -1,0 +1,22 @@
+(() => {
+ 'use strict';
+ function visits(orders,today){
+   const end=CRMScheduleCore.shift(today,6);
+   return orders.filter(o=>['Согласован','В работе'].includes(o.status)&&o.order_date>=today&&o.order_date<=end)
+     .sort((a,b)=>a.order_date.localeCompare(b.order_date)||
+       (a.planned_start||'99').localeCompare(b.planned_start||'99')||a.id.localeCompare(b.id));
+ }
+ function service(machines,values,today){
+   const current=new Map(values.map(x=>[x.equipment_id,x.current_value]));
+   const active=machines.filter(m=>!m.archived_at&&m.status!=='Неактивна');
+   const planned=active.filter(m=>m.next_service_date||m.next_service_meter!=null);
+   const flagged=planned.map(m=>{
+     const effective=current.get(m.id)??m.meter_value;
+     if(effective==null||!Number.isFinite(Number(effective)))throw Error('invalid-meter');
+     const reminder=CRMEquipmentCore.reminder({...m,next_service_meter:m.next_service_meter??null,meter_value:effective},today);
+     return {machine:m,...reminder};
+   }).filter(m=>m.level!=='ok').sort((a,b)=>Number(b.level==='due')-Number(a.level==='due')||a.machine.name.localeCompare(b.machine.name,'ru'));
+   return {flagged,planned:planned.length,active:active.length};
+ }
+ globalThis.CRMHomeCore={visits,service};
+})();

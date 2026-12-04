@@ -9,17 +9,47 @@
 .primary,.secondary,.danger{border:0;border-radius:8px;padding:12px 18px;font:inherit;min-height:44px}.primary{background:var(--orange);color:#242b25;font-weight:600}.secondary{background:#edf0e7;color:var(--ink)}.danger{background:#fff0eb;color:#a33c28}.orders-toolbar{display:flex;gap:14px;align-items:end;margin:24px 0}.orders-toolbar label:first-child{flex:1}.orders-toolbar label{min-width:0}.order-field{display:flex;flex-direction:column;gap:6px;font-size:13px}.order-field input,.order-field select,.order-field textarea{width:100%;min-height:44px;border:1px solid #d5dbcd;border-radius:8px;padding:11px;background:#fff;color:var(--ink);font:inherit}.order-field textarea{resize:vertical}.storage-note{background:#e9eddf;border-radius:10px;padding:14px 18px;font-size:12px;color:#56624c}.order-list{display:grid;gap:16px}.order-item{background:#fff;border:1px solid var(--line);border-radius:14px;padding:24px;overflow-wrap:anywhere}.order-heading{display:flex;justify-content:space-between;gap:16px;align-items:start}.order-heading h2{font-size:19px;margin:0 0 4px}.status-pill{border-radius:20px;background:#eef1e7;color:#526146;padding:6px 12px;font-size:12px;white-space:nowrap}.order-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:22px 0}.order-facts dt{color:var(--muted);font-size:12px}.order-facts dd{margin:4px 0 0;font-size:14px;white-space:pre-wrap}.order-actions{display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:16px}.negative{color:#ad412b}.order-message{margin:14px 0;color:#59684d;font-size:13px}.order-error{color:#a33c28;white-space:pre-wrap}.order-dialog{border:1px solid var(--line);border-radius:16px;padding:26px;width:min(680px,calc(100% - 24px));max-height:90vh;color:var(--ink);background:var(--bg)}.order-dialog::backdrop{background:#17201788}.dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px}.dialog-heading h2{margin:0;font-size:23px}.close-dialog{border:0;background:transparent;font-size:26px;min-width:44px;min-height:44px}.order-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.full-width{grid-column:1/-1}.form-actions{display:flex;gap:12px;justify-content:flex-end;margin-top:20px}.profit-preview{padding:14px;background:#e9eddf;border-radius:8px;font-weight:600}.orders-count{font-size:13px;color:var(--muted);margin:16px 0}input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
 @media(max-width:760px){#orders-view .intro{flex-wrap:wrap}.orders-toolbar{flex-wrap:wrap}.orders-toolbar label{width:100%;flex:auto}.order-form-grid{grid-template-columns:1fr}.order-facts{grid-template-columns:1fr 1fr}.order-heading{flex-wrap:wrap}.order-item{padding:18px}.order-dialog{padding:20px}.form-actions{flex-wrap:wrap}.form-actions button{flex:1}}
 </style><link rel="stylesheet" href="./equipment.css"><link rel="stylesheet" href="./finance.css"><link rel="stylesheet" href="./payments.css">
-<link rel="stylesheet" href="./schedule.css"></head><body>
+<link rel="stylesheet" href="./schedule.css"><link rel="stylesheet" href="./home.css"></head><body>
 <svg style="display:none" aria-hidden="true"><symbol id="orders" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 10h6M9 14h6M9 18h3"/></symbol><symbol id="truck" viewBox="0 0 24 24"><path d="M2 6h12v12H2zM14 11h4l4 4v3h-8M17 11v5h5"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/></symbol><symbol id="money" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 9h18M7 15h4M16 15h1"/></symbol></svg>
-<aside><div class="brand"><span class="logo"><svg aria-hidden="true"><use href="#truck"/></svg></span><div>Моя спецтехника<small>УПРАВЛЕНИЕ АРЕНДОЙ</small></div></div><nav aria-label="Основные разделы"><button data-view="orders"><svg aria-hidden="true"><use href="#orders"/></svg>Заказы</button><button data-view="equipment"><svg aria-hidden="true"><use href="#truck"/></svg>Техника</button><button data-view="finance"><svg aria-hidden="true"><use href="#money"/></svg>Финансы</button></nav><div class="side-bottom"><b>Всё под контролем</b>Ваш бизнес — в одном месте.</div></aside>
+<aside><a class="brand home-brand" href="#" aria-label="Моя спецтехника, главная"><span class="logo"><svg aria-hidden="true"><use href="#truck"/></svg></span><div>Моя спецтехника<small>УПРАВЛЕНИЕ АРЕНДОЙ</small></div></a><nav aria-label="Основные разделы"><button data-view="orders"><svg aria-hidden="true"><use href="#orders"/></svg>Заказы</button><button data-view="equipment"><svg aria-hidden="true"><use href="#truck"/></svg>Техника</button><button data-view="finance"><svg aria-hidden="true"><use href="#money"/></svg>Финансы</button></nav><div class="side-bottom"><b>Всё под контролем</b>Ваш бизнес — в одном месте.</div></aside>
 <main><header><span id="breadcrumb">Рабочее пространство / Главная</span><div class="user"><span>Мой бизнес</span><div class="avatar" aria-label="Мой бизнес">МБ</div></div></header>
-<div id="home" class="view"><div class="intro"><div><h1>Ваш бизнес — как на ладони</h1><p>Заказы, техника и деньги в одном месте.</p></div><span class="tag">Начало работы</span></div>
-<section class="hero"><div><span class="eyebrow">МОЯ СПЕЦТЕХНИКА</span><h2>Меньше рутины.<br>Больше движения.</h2><p>Порядок в делах начинается здесь.<br>Выберите раздел, чтобы приступить к работе.</p></div><div class="hero-art" aria-hidden="true"><svg viewBox="0 0 280 175"><path d="M8 151h264" stroke="#bbc4aa"/><path d="M38 122h98l12 17H29z" fill="#758064"/><rect x="28" y="137" width="127" height="22" rx="11" fill="#4c5842"/><circle cx="48" cy="148" r="5" stroke="#bac4a9"/><circle cx="73" cy="148" r="5" stroke="#bac4a9"/><circle cx="99" cy="148" r="5" stroke="#bac4a9"/><circle cx="130" cy="148" r="5" stroke="#bac4a9"/><path d="M48 122V74h44l25 48z" fill="#f19553" stroke="#cf763a"/><path d="M56 82h29l14 27H56z" fill="#dfe6d5"/><path d="M96 113h39V94h-32" fill="#f19553" stroke="#cf763a"/><path d="M117 93l46-70 17 8-40 74z" fill="#f5a15f" stroke="#d48749"/><path d="M168 26l50 62-12 10-40-50" fill="#f5a15f" stroke="#d48749"/><path d="M210 86l18 3 9 35-30-4-8-14z" fill="#677454"/><path d="M127 83l35-48M182 48l21 30" stroke="#dce3cf"/><circle cx="171" cy="35" r="6" fill="#536047"/><path d="M234 141h25M245 131v10" stroke="#a4b38c"/></svg></div></section>
-<div class="section-head"><h2>Разделы</h2><span>Всё необходимое для работы</span></div><div class="cards">
-<article class="card"><div class="card-top"><span class="icon"><svg aria-hidden="true"><use href="#orders"/></svg></span><span class="num">01</span></div><h3>Заказы</h3><p>Заявки клиентов, сроки аренды<br>и статусы выполнения.</p><button class="open" data-view="orders">Перейти к заказам <span aria-hidden="true">↗</span></button></article>
-<article class="card"><div class="card-top"><span class="icon"><svg aria-hidden="true"><use href="#truck"/></svg></span><span class="num">02</span></div><h3>Техника</h3><p>Ваш автопарк, доступность техники<br>и информация о каждой машине.</p><button class="open" data-view="equipment">Перейти к технике <span aria-hidden="true">↗</span></button></article>
-<article class="card"><div class="card-top"><span class="icon"><svg aria-hidden="true"><use href="#money"/></svg></span><span class="num">03</span></div><h3>Финансы</h3><p>Выручка, расходы и расчётная прибыль<br>за выбранный период.</p><button class="open" data-view="finance">Перейти к финансам <span aria-hidden="true">↗</span></button></article></div>
-<div class="welcome"><span class="icon" aria-hidden="true">✦</span><div><h3>Добро пожаловать в ваше рабочее пространство</h3><p>Пока здесь нет данных. Эта главная страница — первый шаг к удобному учёту аренды.</p></div><span class="step">Всё начинается с порядка</span></div></div>
+<div id="home" class="view">
+  <section class="work-overview" aria-labelledby="home-title">
+    <div>
+      <p class="work-kicker">МОЯ СПЕЦТЕХНИКА</p>
+      <h1 id="home-title" tabindex="-1">Рабочий день</h1>
+      <p>Выезды, деньги и обслуживание техники.</p>
+    </div>
+    <div class="work-overview-side">
+      <time id="home-date"></time>
+      <button id="home-refresh" type="button" class="work-refresh" hidden>Обновить</button>
+    </div>
+  </section>
+  <section class="work-signin" id="home-signin" hidden>
+    <div><h2>Рабочий обзор после входа</h2><p id="home-signin-note">Заказы, оплаты и техника видны только в твоём аккаунте.</p></div>
+    <a class="work-action" href="#orders">Открыть заказы <span aria-hidden="true">→</span></a>
+  </section>
+  <div class="work-grid" id="home-cards" hidden>
+    <section class="work-card work-visits" aria-labelledby="home-visits-title">
+      <div class="work-card-head"><span class="work-icon" aria-hidden="true"><svg><use href="#orders"/></svg></span>
+        <div><p class="work-label">БЛИЖАЙШИЕ 7 ДНЕЙ</p><h2 id="home-visits-title">Выезды</h2></div></div>
+      <div id="home-visits" class="work-content" aria-live="polite"></div>
+      <a class="work-action" href="#orders">К заказам <span aria-hidden="true">→</span></a>
+    </section>
+    <section class="work-card work-cash" aria-labelledby="home-cash-title">
+      <div class="work-card-head"><span class="work-icon" aria-hidden="true"><svg><use href="#money"/></svg></span>
+        <div><p class="work-label">НА СЕГОДНЯ</p><h2 id="home-cash-title">Кто ещё должен</h2></div></div>
+      <div id="home-cash" class="work-content" aria-live="polite"></div>
+      <a class="work-action" href="#finance">К финансам <span aria-hidden="true">→</span></a>
+    </section>
+    <section class="work-card work-service" aria-labelledby="home-service-title">
+      <div class="work-card-head"><span class="work-icon" aria-hidden="true"><svg><use href="#truck"/></svg></span>
+        <div><p class="work-label">ПО ДАТЕ И СЧЁТЧИКУ</p><h2 id="home-service-title">ТО техники</h2></div></div>
+      <div id="home-service" class="work-content" aria-live="polite"></div>
+      <a class="work-action" href="#equipment">К технике <span aria-hidden="true">→</span></a>
+    </section>
+  </div>
+</div>
 <section id="detail" class="view" hidden aria-labelledby="detail-title"><div class="intro"><div><h1 id="detail-title" tabindex="-1"></h1><p id="detail-sub"></p></div><span class="tag">Начало работы</span></div><div class="empty"><span class="icon"><svg aria-hidden="true"><use id="detail-icon" href="#orders"/></svg></span><h2 id="empty-title"></h2><p id="empty-text"></p><button class="back" data-view="home">← На главную</button></div></section>
 
 <section id="orders-view" class="view" hidden aria-labelledby="orders-title">
@@ -189,4 +219,6 @@ function render(){const key=location.hash.slice(1);const data=sections[key];docu
 <script src="./payments-core.js"></script>
 <script src="./payments.js"></script>
 <script src="./schedule.js"></script>
+<script src="./home-core.js"></script>
+<script src="./home.js"></script>
 </body></html>
