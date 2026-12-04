@@ -2,31 +2,31 @@
 /* Keep the summary heading subordinate to the actual work cards. */
 .work-overview { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.3rem .65rem; padding:.2rem 0 }
 .work-overview h1 { margin:0 0 .15rem; font-size:clamp(1.25rem,2.1vw,1.56rem); font-weight:700; line-height:1.2; letter-spacing:-.02em }
-.work-overview time { display:block; font-size:.86rem; color:#53614e }
+.work-overview time { display:block; font-size:.86rem; color:var(--muted) }
 .work-overview time::first-letter { text-transform:uppercase }
-.work-refresh { border:1px solid #d5dfce; color:#283622; background:transparent; border-radius:.6rem; padding:.4rem .65rem; min-height:44px }
-.work-refresh:hover:not(:disabled) { background:#edf1e8 }
+.work-refresh { border:1px solid var(--control); color:var(--accent); background:transparent; border-radius:.6rem; padding:.4rem .65rem; min-height:44px }
+.work-refresh:hover:not(:disabled) { background:var(--accent-soft) }
 .work-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; margin-top:1rem }
-.work-card,.work-signin { background:#fff; border:1px solid #dde4d8; border-radius:1rem; padding:clamp(1rem,2.5vw,1.4rem); min-width:0 }
+.work-card,.work-signin { background:var(--surface); border:1px solid var(--line); border-radius:1rem; padding:clamp(1rem,2.5vw,1.4rem); min-width:0 }
 .work-card { display:flex; flex-direction:column; gap:.85rem }
 .work-visits { grid-column:1/-1 }
 .work-card-head,.work-signin { display:flex; align-items:center; flex-wrap:wrap; gap:.8rem }
 .work-card-head h2,.work-signin h2 { margin:0; font-size:1.23rem; line-height:1.23 }
-.work-label { margin:0 0 .2rem; color:#55644e; font-weight:750; font-size:.68rem; letter-spacing:.09em }
-.work-icon { width:42px; height:42px; flex:none; display:grid; place-items:center; border-radius:.72rem; color:#3e5037; background:#e9efdf }
-.work-cash .work-icon { color:#764019; background:#fff0df }
+.work-label { margin:0 0 .2rem; color:var(--muted); font-weight:750; font-size:.68rem; letter-spacing:.09em }
+.work-icon { width:42px; height:42px; flex:none; display:grid; place-items:center; border-radius:.72rem; color:var(--accent); background:var(--accent-soft) }
+.work-cash .work-icon { color:var(--info); background:var(--info-soft) }
 .work-icon svg { width:23px; height:23px; fill:none; stroke:currentColor; stroke-width:1.65 }
 .work-content { flex:1; min-height:1.5rem; overflow-wrap:anywhere }
-.work-content p,.work-signin p { margin:.32rem 0; color:#53614e }
-.work-content .work-number { color:#262d24; font-weight:760; font-size:clamp(1.4rem,3vw,2.1rem); line-height:1.15; font-variant-numeric:tabular-nums }
-.work-action { align-self:flex-start; display:inline-flex; gap:.5rem; align-items:center; justify-content:center; min-height:44px; padding:.45rem .85rem; border-radius:.6rem; text-decoration:none; font-weight:670; color:#283622; background:#edf1e8 }
-.work-action:hover { background:#e0e9d8 }
+.work-content p,.work-signin p { margin:.32rem 0; color:var(--muted) }
+.work-content .work-number { color:var(--ink); font-weight:760; font-size:clamp(1.4rem,3vw,2.1rem); line-height:1.15; font-variant-numeric:tabular-nums }
+.work-action { align-self:flex-start; display:inline-flex; gap:.5rem; align-items:center; justify-content:center; min-height:44px; padding:.45rem .85rem; border-radius:.6rem; text-decoration:none; font-weight:670; color:var(--accent); background:var(--accent-soft) }
+.work-action:hover { background:var(--accent-soft-hover) }
 .work-signin { justify-content:space-between; margin-top:1rem }
 .work-data-list { list-style:none; margin:0; padding:0 }
-.work-data-list li { padding:.65rem 0; border-top:1px solid #e6ebe2; display:grid; gap:.15rem }
-.work-data-list span { color:#506047; font-size:.86rem }
-.work-data-list .work-alert { color:#952f20; font-weight:720 }
-.work-data-list .work-soon { color:#774313; font-weight:700 }
+.work-data-list li { padding:.65rem 0; border-top:1px solid var(--line); display:grid; gap:.15rem }
+.work-data-list span { color:var(--muted); font-size:.86rem }
+.work-data-list .work-alert { color:var(--danger); font-weight:720 }
+.work-data-list .work-soon { color:var(--warning); font-weight:700 }
 .work-visits li { grid-template-columns:minmax(8rem,1fr) minmax(0,2fr); align-items:start; gap:.5rem .85rem }
 .work-visits li div { min-width:0 }
 .work-visits li div span { display:block }

@@ -80,6 +80,9 @@ const rows={orders:[
   assert.equal((await cash.locator('.work-number').textContent()).replace(/\s/g,''),'7000₽');
   assert.match(await cash.textContent(),/Нужно сверить: 1/);
   await svc.getByText('ТО просрочено',{exact:true}).waitFor();
+  assert.equal(await p.locator('body').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(243, 246, 248)');
+  assert.equal(await p.locator('.work-action').first().evaluate(n=>getComputedStyle(n).color),'rgb(11, 98, 93)');
+  assert.equal(await p.locator('.work-alert').first().evaluate(n=>getComputedStyle(n).color),'rgb(155, 39, 52)');
   assert.match(await svc.textContent(),/Газель.*Скоро плановое ТО/);
   assert.equal(await svc.getByText('Архивный МКСМ').count(),0);
   for(const width of [320,390,1280]){
