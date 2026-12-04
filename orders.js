@@ -23,7 +23,44 @@ function node(tag,text,cls){const el=document.createElement(tag);if(text!==undef
 function renderOrders(){const list=$('order-list');list.replaceChildren();const query=$('order-search').value.trim().toLocaleLowerCase('ru-RU');const status=$('order-filter').value;const filtered=orders.filter(o=>(!status||o.status===status)&&(!query||[o.client,o.phone,o.address,o.work,o.equipment,o.comment,o.date].join(' ').toLocaleLowerCase('ru-RU').includes(query)));
 $('orders-count').textContent=`Показано: ${filtered.length} из ${orders.length}`;
 if(!filtered.length){const box=node('div',undefined,'empty');box.append(node('h2',orders.length?'Ничего не найдено':!canUse()?'Войдите в свой аккаунт':!loaded?'Заказы не загружены':'Заказов пока нет'),node('p',orders.length?'Измените запрос или сбросьте фильтры.':!canUse()?'Ваши заказы доступны после входа.':!loaded?'Нажмите «Обновить», чтобы повторить загрузку.':'Нажмите «Добавить заказ», чтобы записать первую заявку.'));list.append(box);return}
-for(const o of filtered){const card=node('article',undefined,'order-item');card.dataset.orderId=o.id;const heading=node('div',undefined,'order-heading'),client=node('div');client.append(node('h2',o.client),node('p',o.phone||'Телефон не указан'));const badge=node('span',o.status,'status-pill');badge.dataset.status=o.status;heading.append(client,badge);card.append(heading);const facts=node('dl',undefined,'order-facts');const date=o.date.split('-').reverse().join('.');for(const [label,value,cls] of [['Дата',date],['Адрес объекта',o.address||'—'],['Вид работ',o.work||'—'],['Техника',o.equipment||'—'],['Общая выручка',money(o.cost)],['Расходы'+(cloud&&!globalThis.CRMParticipation?.ready()?' (предварительно)':''),money(Number(o.expenses)+(globalThis.CRMParticipation?.extraFor(o.id)||0))],['Расчётная прибыль'+(cloud&&!globalThis.CRMParticipation?.ready()?' (предварительно)':''),money(profit(o)-(globalThis.CRMParticipation?.extraFor(o.id)||0)),profit(o)-(globalThis.CRMParticipation?.extraFor(o.id)||0)<0?'negative':''],['Комментарий',o.comment||'—']]){const block=node('div');block.append(node('dt',label),node('dd',value,cls));facts.append(block)}card.append(facts);const actions=node('div',undefined,'order-actions');const edit=node('button','Редактировать','secondary');edit.type='button';edit.addEventListener('click',()=>openForm(o));const remove=node('button','Удалить','danger');remove.type='button';remove.addEventListener('click',()=>{if(!confirm(`Удалить заказ клиента «${o.client}» от ${date}? Это действие нельзя отменить.`))return;deleteOrder(o)});actions.append(edit,remove);card.append(actions);list.append(card)}window.dispatchEvent(new Event('crm-orders-rendered'))}
+for(const o of filtered){
+  const card=node('article',undefined,'order-item');card.dataset.orderId=o.id;
+  const heading=node('div',undefined,'order-heading'), client=node('div',undefined,'order-client');
+  const date=o.date.split('-').reverse().join('.');
+  const time=node('time',date+(o.plannedStart&&o.plannedEnd?' · '+o.plannedStart+'–'+o.plannedEnd:''),'order-when');time.dateTime=o.date;
+  client.append(node('h2',o.client),time);
+  const badge=node('span',o.status,'status-pill');badge.dataset.status=o.status;heading.append(client,badge);card.append(heading);
+  const contacts=node('div',undefined,'order-contacts');
+  contacts.append(node('p',o.address.trim()||'Адрес не указан'),node('p',o.phone.trim()||'Телефон не указан'));
+  card.append(contacts);
+  const quick=node('div',undefined,'order-quick-actions');
+  const link=(text,url)=>{const a=node('a',text,'order-quick-link');a.href=url;return a;};
+  const phone=globalThis.CRMOrderCard?.dial(o.phone), map=globalThis.CRMOrderCard?.map(o.address);
+  if(phone)quick.append(link('Позвонить',phone));
+  if(map){
+    const a=link('На карте',map);a.target='_blank';a.rel='noopener noreferrer';
+    a.title='Поиск адреса в Яндекс Картах, новая вкладка';quick.append(a);
+  }
+  quick.append(node('div',undefined,'order-quick-payments'));
+  card.append(quick,node('div',undefined,'order-payment-summary'));
+  const facts=node('dl',undefined,'order-facts');
+  const shownProfit=profit(o)-(globalThis.CRMParticipation?.extraFor(o.id)||0);
+  const provisional=cloud&&!globalThis.CRMParticipation?.ready()?' (предварительно)':'';
+  for(const [label,value,cls] of [['Вид работ',o.work||'—'],['Техника',o.equipment||'—'],
+    ['Общая выручка',money(o.cost)],['Расходы'+provisional,money(Number(o.expenses)+(globalThis.CRMParticipation?.extraFor(o.id)||0))],
+    ['Расчётная прибыль'+provisional,money(shownProfit),shownProfit<0?'negative':''],['Комментарий',o.comment||'—']]){
+    const block=node('div');block.append(node('dt',label),node('dd',value,cls));facts.append(block);
+  }
+  card.append(facts);
+  const actions=node('div',undefined,'order-actions');
+  const edit=node('button','Редактировать','secondary');edit.type='button';edit.addEventListener('click',()=>openForm(o));
+  const remove=node('button','Удалить','danger');remove.type='button';remove.addEventListener('click',()=>{
+    if(!confirm(`Удалить заказ клиента «${o.client}» от ${date}? Это действие нельзя отменить.`))return;deleteOrder(o);
+  });
+  actions.append(edit,remove);card.append(actions);list.append(card);
+}
+window.dispatchEvent(new Event('crm-orders-rendered'))}
+
 async function refresh(){if(!cloud||!user||loading||busy)return;const owner=user.id,version=epoch,id=++requestId;loading=true;controls();$('sync-state').textContent='Загружаем заказы…';try{const next=await store.all(owner);if(epoch!==version||id!==requestId)return;orders=next;loaded=true;$('storage-error').hidden=true;renderOrders();window.dispatchEvent(new Event('crm-orders-changed'));$('sync-state').textContent='Обновлено: '+new Date().toLocaleTimeString('ru-RU')+'. Автообновление каждые 30 секунд.'}catch(e){if(epoch===version&&id===requestId){error(api.message(e));window.dispatchEvent(new Event('crm-orders-stale'));$('sync-state').textContent='Не удалось обновить. '+(loaded?'Показаны ранее загруженные данные.':'Повторите загрузку.')}}finally{if(epoch===version&&id===requestId){loading=false;controls()}}}
 function updateProfit(){const state=document.getElementById('order-cost-state');if(state){state.hidden=!cloud||!!globalThis.CRMParticipation?.ready();state.textContent=state.hidden?'':'Данные подрядчиков не обновлены. Расчёт прибыли предварительный.'}const cost=Number(form.elements.cost.value)||0,expenses=Number(form.elements.expenses.value)||0;$('profit-preview').textContent=money(profit({cost,expenses})-(globalThis.CRMParticipation?.extraFor(editing)||0))}
 function openForm(order,seed){if(!canUse()||busy||dialog.open)return;editing=order?order.id:null;draftId=editing||crypto.randomUUID();form.reset();$('form-error').textContent='';$('form-title').textContent=order?'Редактирование заказа':'Новый заказ';if(order){for(const k of fields)form.elements[k].value=order[k]}else{const now=new Date();form.elements.date.value=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');form.elements.status.value=statuses[0];

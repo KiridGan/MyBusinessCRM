@@ -102,18 +102,20 @@
     let groups=null;
     try{if(state==='ready')groups=readOrdersSummary().byOrder;}catch{groups=null;}
     for(const card of document.querySelectorAll('#order-list [data-order-id]')){
+      const quick=card.querySelector('.order-quick-payments'), summary=card.querySelector('.order-payment-summary');
       card.querySelector('.payment-card')?.remove();
+      quick?.replaceChildren();summary?.replaceChildren();
       if(!owner()||['idle','unavailable'].includes(state))continue;
       const o=os.find(x=>x.id===card.dataset.orderId);
       if(!o)continue;
-      const n=el('div',undefined,'payment-card'), row=groups?.get(o.id);
-      if(row){
-        n.append(el('p',row.status+' · Получено: '+money(row.net)+(row.remaining>0n?' · Осталось: '+money(row.remaining):row.overpaid>0n?' · Переплата: '+money(row.overpaid):''),'eq-hint'));
-        const b=el('button','Оплаты','secondary');b.type='button';b.addEventListener('click',()=>openOrder(o.id));n.append(b);
-      }else if(state==='error') {
-        const b=el('button','Повторить загрузку оплат','secondary');b.type='button';b.addEventListener('click',()=>refresh());n.append(b);
-      }else continue;
-      card.append(n);
+      const row=groups?.get(o.id);
+      if(!row&&state!=='error')continue;
+      const wrapper=el('div',undefined,'payment-card');
+      const b=el('button',row?'Оплаты':'Повторить загрузку оплат','secondary order-quick-payment');
+      b.type='button';b.addEventListener('click',()=>row?openOrder(o.id,'order-card'):refresh());
+      if(row)(summary||wrapper).append(el('p',row.status+' · Получено: '+money(row.net)+(row.remaining>0n?' · Осталось: '+money(row.remaining):row.overpaid>0n?' · Переплата: '+money(row.overpaid):''),'eq-hint'));
+      (quick||wrapper).append(b);
+      if(!quick||!summary)card.append(wrapper);
     }
   }
   function worklist(kind,items,total){
@@ -243,7 +245,10 @@
     const stale=correctionUncertain, origin=financeOrigin, id=active, uid=owner();
     active=null;financeOrigin=null;attempt=null;uncertain=false;resetCorrection();$('payment-history').replaceChildren();
     if(stale)await refresh();
-    if(origin&&uid===owner()&&inFinance()&&!dialog.open){
+    if(origin==='order-card'&&uid===owner()&&location.hash==='#orders'&&!dialog.open){
+      const card=[...document.querySelectorAll('#order-list [data-order-id]')].find(x=>x.dataset.orderId===id);
+      (card?.querySelector('.order-quick-payment')||$('orders-title')).focus();
+    }else if(['due','reconcile'].includes(origin)&&uid===owner()&&inFinance()&&!dialog.open){
       const controls=$('cash-'+origin+'-orders').querySelectorAll('button[data-cash-order]');
       const target=[...controls].find(x=>x.dataset.cashOrder===id)||$('cash-'+origin+'-title');
       (state==='ready'?target:$('cash-refresh')).focus();

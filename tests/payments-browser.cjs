@@ -14,16 +14,19 @@ const rows={
  orders:[order(1,A,'Готовый заказ','2026-12-01','Выполнен',10000.01,1000),order(2,A,'Открытый заказ','2026-12-03','В работе',5000,200),order(3,A,'Отменённый заказ','2026-12-31','Отменён',7000,80),order(4,B,'Данные другого владельца','2026-12-03','Выполнен',999999,0),order(5,A,'Старый заказ без оплат','2025-11-30','Выполнен',4000,0)],
  equipment:[{id:id(11),user_id:A,name:'Rippa'},{id:id(12),user_id:A,name:'МКСМ'}],
  equipment_order_links:[{user_id:A,order_id:id(1),equipment_id:id(11),work_hours:4},{user_id:A,order_id:id(1),equipment_id:id(12),work_hours:5}],
- order_contractors:[{id:id(21),user_id:A,order_id:id(1),amount:250,accounting_mode:'additional'},{id:id(22),user_id:A,order_id:id(1),amount:70,accounting_mode:'in_order'}],
+ order_contractors:[{id:id(21),user_id:A,order_id:id(1),amount:250,pricing_mode:'fixed',contractor_name:'Тестовый подрядчик',equipment_name:'Самосвал',accounting_mode:'additional'},{id:id(22),user_id:A,order_id:id(1),amount:70,pricing_mode:'fixed',contractor_name:'Тестовый исполнитель',equipment_name:'Доставка',accounting_mode:'in_order'}],
  equipment_expenses:[{id:id(31),user_id:A,equipment_id:id(11),expense_date:'2026-12-19',created_at:stamp,amount:400,category:'ТО',accounting_mode:'additional'},
  {id:id(32),user_id:A,equipment_id:id(11),expense_date:'2026-12-19',created_at:stamp,amount:90,category:'Заправка',accounting_mode:'in_order'}]
 };
+Object.assign(rows.orders[0],{phone:'8 (999) 000-00-01',address:'г. Пример, ул. Схемная, 9 & строение #2',planned_start:'09:00:00',planned_end:'12:00:00'});
+Object.assign(rows.orders[1],{phone:'',address:'',planned_start:null,planned_end:null});
+Object.assign(rows.orders[2],{phone:'javascript:void(0)',address:'',planned_start:null,planned_end:null});
 const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
 (async()=>{
  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
  try{
   const c=await browser.newContext({viewport:{width:390,height:844}});
-  const p=await c.newPage(), requests=[], errors=[]; let failJournal=false, lostResponse=true, lostCorrection=true, legacy=true;
+  const p=await c.newPage(), requests=[], errors=[], mapRequests=[]; let failJournal=false, lostResponse=true, lostCorrection=true, legacy=true;
   p.on('pageerror',err=>errors.push(err.stack));
   await c.route('**/*',route=>{
    const req=route.request(),u=new URL(req.url());
@@ -74,6 +77,10 @@ const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
      return item;
     }));
    }
+   if(u.origin==='https://yandex.ru'){
+     mapRequests.push({url:u,referrer:req.headers().referer});
+     return route.fulfill({contentType:'text/html; charset=utf-8',body:'<p>Fixture map result</p>'});
+   }
    if(u.origin!==origin)throw Error('Unexpected network request: '+u.origin);
    let file=decodeURIComponent(u.pathname.slice(1))||'index.html';
    if(file==='config.js')return route.fulfill({contentType:'text/javascript',body:`window.CRM_CONFIG={supabaseUrl:${JSON.stringify(api)},supabasePublishableKey:'sb_publishable_FIXTURE'};`});
@@ -91,7 +98,30 @@ const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
   await p.goto(origin+'/#orders');
   await login('owner@example.test');
   const card=p.locator('#order-list [data-order-id="'+id(1)+'"]');
-  await card.getByRole('button',{name:'Оплаты',exact:true}).click();
+  const quick=card.locator('.order-quick-actions'), call=quick.getByRole('link',{name:'Позвонить'}), maps=quick.getByRole('link',{name:'На карте'});
+  assert.equal(await call.getAttribute('href'),'tel:+79990000001');
+  const external=new URL(await maps.getAttribute('href'));
+  assert.equal(external.origin,'https://yandex.ru');
+  assert.equal(external.searchParams.get('text'),rows.orders[0].address);
+  assert.equal(external.searchParams.size,1);
+  assert.equal(await maps.getAttribute('rel'),'noopener noreferrer');
+  assert.equal(await maps.getAttribute('target'),'_blank');
+  assert.equal(await card.locator('.order-heading time').textContent(),'01.12.2026 · 09:00–12:00');
+  const noContact=p.locator('#order-list [data-order-id="'+id(2)+'"]');
+  assert.match(await noContact.locator('.order-contacts').textContent(),/Адрес не указан.*Телефон не указан/);
+  assert.equal(await noContact.locator('.order-quick-actions a').count(),0);
+  assert.equal(await p.locator('#order-list [data-order-id="'+id(3)+'"] .order-quick-actions a').count(),0);
+  const pay=quick.getByRole('button',{name:'Оплаты',exact:true});
+  await pay.waitFor();
+  assert.ok(await pay.evaluate(b=>b.getBoundingClientRect().height>=44&&b.getBoundingClientRect().top<b.closest('.order-item').querySelector('.order-facts').getBoundingClientRect().top));
+  assert.equal(mapRequests.length,0);
+  const popupPromise=c.waitForEvent('page',{timeout:8000});await maps.click();const popup=await popupPromise;
+  await popup.getByText('Fixture map result').waitFor();
+  assert.equal(mapRequests.length,1);
+  assert.equal(mapRequests[0].url.searchParams.get('text'),rows.orders[0].address);
+  assert.equal(mapRequests[0].referrer,undefined);
+  await popup.close();
+  await pay.click();
   const dlg=p.getByRole('dialog',{name:'Оплаты по заказу'});
   const submit=dlg.locator('#payment-submit');
   assert.match(await dlg.locator('#payment-balance').textContent(),/Получено за вычетом возвратов: 0/);
@@ -137,6 +167,8 @@ const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
   assert.equal(rows.crm_order_payments.length,3);
   assert.equal(rows.crm_order_payments.filter(x=>x.correction).length,1);
   await dlg.getByRole('button',{name:'Закрыть',exact:true}).click();
+  await p.waitForFunction(()=>document.activeElement?.classList.contains('order-quick-payment'));
+  if(process.env.ORDER_CARD_PREVIEW)await card.screenshot({path:process.env.ORDER_CARD_PREVIEW});
   await p.getByRole('navigation').getByRole('button',{name:'Финансы',exact:true}).click();
   await p.getByRole('button',{name:'Всё время',exact:true}).click();
   await p.locator('#cash-values').waitFor();
