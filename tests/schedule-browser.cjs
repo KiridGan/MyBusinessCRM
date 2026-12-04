@@ -13,14 +13,17 @@ const rows={orders:[
   planned_start:'09:00:00',planned_end:'12:00:00',phone:'111',address:'Основной адрес',work_type:'Котлован',equipment:'Rippa',comment:'Основной комментарий'},
  {id:id(2),user_id:B,created_at:stamp,client_name:'Чужой заказ',order_date:date,status:'Согласован',amount:1000,expenses:0,planned_start:null,planned_end:null}],
  equipment:[{id:id(10),user_id:A,name:'Rippa',archived_at:null,status:'Свободна',meter_kind:'h',hourly_rate:2500},
-  {id:id(11),user_id:A,name:'Архивная машина',archived_at:stamp,status:'Свободна',meter_kind:'h',hourly_rate:1000}],
+  {id:id(11),user_id:A,name:'Архивная машина',archived_at:stamp,status:'Свободна',meter_kind:'h',hourly_rate:1000},
+  {id:id(12),user_id:A,name:'Неактивная машина',archived_at:null,status:'Неактивна',meter_kind:'h',hourly_rate:1000},
+  {id:id(13),user_id:B,name:'Чужая машина',archived_at:null,status:'Свободна',meter_kind:'h',hourly_rate:1000}],
  equipment_order_links:[{user_id:A,order_id:id(1),equipment_id:id(10),work_hours:4,hourly_rate:2500}],
  equipment_expenses:[],order_contractors:[],crm_order_payments:[]};
 (async()=>{
  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
  try{
   const c=await browser.newContext({viewport:{width:390,height:844},timezoneId:'Asia/Novosibirsk'});
-  const p=await c.newPage(), requests=[], errors=[];let legacy=false, lost=true, missingLinks=false;
+  const p=await c.newPage(), requests=[], errors=[];let legacy=false, lost=true, missingLinks=false, missingFleet=false;
+  p.setDefaultTimeout(10000);
   p.on('pageerror',err=>errors.push(err.stack));
   await p.clock.setFixedTime(new Date(stamp));
   await c.route('**/*',route=>{
@@ -47,6 +50,7 @@ const rows={orders:[
     }
     const table=u.pathname.split('/').pop(), list=rows[table];
     if(!list)throw Error('Unexpected request: '+u.pathname+' '+req.method());
+    if(table==='equipment'&&missingFleet)return respond({code:'503',message:'Fleet unavailable'},503);
     if(table==='equipment_order_links'&&missingLinks)return respond({code:'503',message:'Links unavailable'},503);
     const cols=u.searchParams.get('select')||'*';
     if(table==='orders'&&legacy&&cols.includes('planned_start'))return respond({code:'42703',message:'column orders.planned_start does not exist'},400);
@@ -137,6 +141,48 @@ const rows={orders:[
   await p.getByText(/График скрыт/).waitFor();
   assert.equal(await agenda.locator('.agenda-order').count(),0);
   missingLinks=false;await button('Обновить график').click();await neighborTile.waitFor();
+  await panel.locator('summary').click(); // normal entry, not the calendar shortcut
+  await p.setViewportSize({width:390,height:844});
+  await p.locator('#add-order').click();
+  const picker=form.getByLabel('Техника',{exact:true});
+  await picker.waitFor();
+  await p.waitForFunction(()=>Array.from(document.querySelector('[name="agenda_machine"]').options).some(o=>o.text==='Rippa'));
+  assert.equal(await field('equipment').isVisible(),false);
+  assert.deepEqual(await picker.locator('option').allTextContents(),['Не выбрана','Rippa','Другая техника (вручную)']);
+  await picker.selectOption(id(10));
+  await field('date').fill(date);
+  await field('status').selectOption('Согласован');
+  await warning.waitFor();
+  assert.match(await warning.textContent(),/уже есть заказ/);
+  await field('client').fill('Новый заказ из формы');
+  await field('cost').fill('5000');
+  await button('Сохранить заказ').click();
+  await p.locator('#order-dialog').waitFor({state:'hidden'});
+  const regular=rows.orders.find(x=>x.client_name==='Новый заказ из формы');
+  assert.equal(regular.equipment,'Rippa');
+  assert.deepEqual(rows.equipment_order_links.filter(l=>l.order_id===regular.id).map(l=>[l.equipment_id,l.work_hours,l.work_distance]),[[id(10),0,0]]);
+  await panel.locator('summary').click();
+  await agenda.locator('.agenda-order').filter({hasText:'Новый заказ из формы'}).getByText('Rippa',{exact:true}).waitFor();
+  await panel.locator('summary').click();
+
+  // Failed fleet read is explicit. Retrying doesn't discard the form or select a machine for you.
+  missingFleet=true;
+  await p.locator('#add-order').click();
+  await field('client').fill('Заказ с другой машиной');
+  await button('Обновить список техники').waitFor();
+  missingFleet=false;
+  await button('Обновить список техники').click();
+  await p.waitForFunction(()=>Array.from(document.querySelector('[name="agenda_machine"]').options).some(o=>o.text==='Rippa'));
+  assert.equal(await field('client').inputValue(),'Заказ с другой машиной');
+  assert.equal(await picker.inputValue(),'');
+  await picker.selectOption('manual');
+  await field('equipment').fill('Арендованный погрузчик');
+  await field('cost').fill('2000');
+  await button('Сохранить заказ').click();
+  await p.locator('#order-dialog').waitFor({state:'hidden'});
+  const manual=rows.orders.find(x=>x.client_name==='Заказ с другой машиной');
+  assert.equal(manual.equipment,'Арендованный погрузчик');
+  assert.equal(rows.equipment_order_links.filter(l=>l.order_id===manual.id).length,0);
   await p.locator('#logout').click();await p.locator('#auth-panel').waitFor();
   assert.equal(await agenda.textContent(),'');
   await login('b@example.test');await panel.locator('summary').click();
@@ -151,8 +197,8 @@ const rows={orders:[
   await field('cost').fill('1000');await button('Сохранить заказ').click();
   await p.locator('#order-dialog').waitFor({state:'hidden'});
   assert.equal(Object.hasOwn(rows.orders.at(-1),'planned_start'),false);
-  assert.equal(requests.filter(([method,p])=>method==='POST'&&p==='/rest/v1/rpc/crm_create_order_for_machine').length,2);
+  assert.equal(requests.filter(([method,p])=>method==='POST'&&p==='/rest/v1/rpc/crm_create_order_for_machine').length,3);
   assert.deepEqual(errors,[]);
-  console.log('PASS agenda in browser: week, neighbor prefill, no copied private fields or hours, warning, save/retry, editing, load-error protection, mobile/desktop, account switch and legacy backend.');
+  console.log('PASS fleet picker and agenda in browser: normal creation, manual fallback, fetch retry, active owner fleet only, week, neighbor prefill, no copied private fields or hours, warning, save/retry, editing, load-error protection, mobile/desktop, account switch and legacy backend.');
  }finally{await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

@@ -79,7 +79,10 @@ if(schedule){
   order.plannedEnd=form.elements.agenda_end.value;
   if(!globalThis.CRMScheduleCore?.interval(order.plannedStart,order.plannedEnd)){$('form-error').textContent='Укажи оба времени. Окончание должно быть позже начала в тот же день.';return;}
 }
-const machine=!editing&&schedule?form.elements.agenda_machine.value:'';
+const pick=globalThis.CRMOrderMachine?.selection();
+const machine=!editing&&schedule?pick?.id||'':'';
+if(machine&&!pick.name){$('form-error').textContent='Выбери другую машину или сохрани заказ без привязки.';return;}
+if(machine)order.equipment=pick.name;
 if(!api.valid(order)){$('form-error').textContent='Проверьте имя клиента, дату и неотрицательные суммы.';return}
 if(!cloud){const next=editing?orders.map(o=>o.id===editing?order:o):[order,...orders];if(persist(next)){dialog.close();renderOrders();$('order-message').textContent=editing?'Заказ обновлён.':'Заказ добавлен.'}return}
 const version=epoch,owner=user.id;requestId++;loading=false;busy=true;controls();try{const saved=await store.save(order,owner,!!editing,machine);if(version!==epoch)return;orders=editing?orders.map(o=>o.id===saved.id?saved:o):[saved,...orders.filter(o=>o.id!==saved.id)];loaded=true;dialog.close();$('storage-error').hidden=true;renderOrders();$('order-message').textContent=machine?'Заказ и выбранная машина сохранены. Фактические часы укажи в «Техника и подрядчики».':'Заказ сохранён в Supabase.';window.dispatchEvent(new Event('crm-orders-changed'))}catch(e){if(version===epoch)$('form-error').textContent=api.message(e)}finally{if(version===epoch){busy=false;controls()}}});
