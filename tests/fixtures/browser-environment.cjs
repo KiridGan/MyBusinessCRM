@@ -16,6 +16,12 @@ function mockRefreshToken(id) {
   return fixtureRefreshPrefix + id;
 }
 
+function mockPage(rows, url) {
+  const offset = Number(url.searchParams.get('offset') ?? 0);
+  const limit = Number(url.searchParams.get('limit') ?? rows.length);
+  return rows.slice(offset, offset + limit);
+}
+
 async function blockUnexpectedRequest(route) {
   const {origin} = new URL(route.request().url());
   await route.abort('blockedbyclient');
@@ -45,4 +51,4 @@ function readAsset(file, origin, apiOrigin, path = '/') {
   );
 }
 
-module.exports = {launchMockBrowser, readAsset, mockAccessToken, mockRefreshToken, mockPassword, blockUnexpectedRequest};
+module.exports = {launchMockBrowser, readAsset, mockAccessToken, mockRefreshToken, mockPassword, mockPage, blockUnexpectedRequest};

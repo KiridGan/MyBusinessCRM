@@ -346,6 +346,9 @@
   document.querySelectorAll('[data-finance-period]').forEach(x=>x.addEventListener('click',displayCash));
   window.addEventListener('crm-auth',e=>{runtime=e.detail;reset();refresh();});
   window.addEventListener('crm-orders-rendered',()=>{if(location.hash==='#orders'){displayCards();displayOrder();}});
+  window.addEventListener('crm-orders-changed',()=>{
+    if(location.hash==='#orders'&&!dialog.open)refresh();
+  });
   window.addEventListener('hashchange',()=>{reset();refresh();});
   refresh();
 })();

@@ -26,11 +26,14 @@ async function create(config){
  let agenda=null;
  async function all(userId){
    const read=async(wide)=>{
-     const result=[];for(let offset=0;;offset+=500){
+     const result=[];let offset=0;
+     for(;;){
        const {data,error}=await table().select(COLUMNS+(wide?AGENDA_COLUMNS:'')).eq('user_id',userId).order('created_at',{ascending:false}).order('id').range(offset,offset+499);
        check(error);if(!Array.isArray(data))throw Error('schema-mismatch');
+       if(!data.length)return result;
        for(const r of data){if(r.user_id!==userId)throw Error('schema-mismatch');result.push(fromRow(r))}
-       if(data.length<500)return result;
+       // PostgREST may cap a nonempty page below the requested length.
+       offset+=data.length;
      }
    };
    try{const rows=await read(true);agenda=rows.every(r=>Object.hasOwn(r,'plannedStart'));return rows;}

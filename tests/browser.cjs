@@ -8,7 +8,7 @@ const user=id=>({id,aud:'authenticated',role:'authenticated',email:id===A?'owner
 const session=id=>({access_token:token(id),refresh_token:mockRefreshToken(id),token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user:user(id)});
 const localOrder={id:'legacy-test-1',client:'Локальная заявка',phone:'123',date:'2026-10-28',address:'Объект',work:'Работы',equipment:'Кран',cost:100.1,expenses:20.05,status:'Новая заявка',comment:'<img src=x onerror=alert(1)>'};
 (async()=>{const browser=await launchMockBrowser();try{
-const rows=new Map(),requests=[];let failSave=false,dropAfterSave=false,deny=false,refreshes=0;
+const rows=new Map(),requests=[];let failSave=false,dropAfterSave=false,deny=false,refreshes=0,apiPageSize=500;
 async function setup({local=false,secret=false,seed=false}={}){const context=await browser.newContext({serviceWorkers:'block',acceptDownloads:true});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
 await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url());
 const respond=(body,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'x-supabase-api-version':'2024-01-01','access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-expose-headers':'X-Supabase-Api-Version'},body:JSON.stringify(body)});
@@ -25,7 +25,7 @@ if(!owner)return respond({code:'PGRST301',message:'Unrecognized mock session'},4
 if(url.pathname==='/auth/v1/user')return respond(user(owner));if(url.pathname==='/auth/v1/logout')return respond({});
 if(['/rest/v1/equipment','/rest/v1/equipment_order_links','/rest/v1/order_contractors'].includes(url.pathname)&&req.method()==='GET')return respond([]);if(url.pathname==='/rest/v1/orders'){
 let found=[...rows.values()].filter(r=>r.user_id===owner);const uid=url.searchParams.get('user_id');if(uid)found=found.filter(r=>r.user_id===uid.slice(3));const id=url.searchParams.get('id');if(id)found=found.filter(r=>r.id===id.slice(3));
-if(req.method()==='GET'){const single=(req.headers().accept||'').includes('object+json');const offset=Number(url.searchParams.get('offset')||0),limit=Number(url.searchParams.get('limit')||500);found=found.slice(offset,offset+limit);return respond(single?(found[0]||null):found)}
+if(req.method()==='GET'){const single=(req.headers().accept||'').includes('object+json');const offset=Number(url.searchParams.get('offset')||0),limit=Math.min(Number(url.searchParams.get('limit')||500),apiPageSize);found=found.slice(offset,offset+limit);return respond(single?(found[0]||null):found)}
 if(deny)return respond({code:'42501',message:'RLS violation'},403);
 if(failSave)return respond({code:'503',message:'Unavailable'},503);
 if(req.method()==='POST'){const body=req.postDataJSON();assert.equal(body.user_id,owner);if(rows.has(body.id)&&!req.headers().prefer?.includes('ignore-duplicates'))return respond({code:'23505',message:'duplicate'},409);if(!rows.has(body.id))rows.set(body.id,{created_at:'2026-10-28T00:00:00Z',...body});if(dropAfterSave){dropAfterSave=false;return route.abort('failed')}const saved=rows.get(body.id);return respond((req.headers().accept||'').includes('object+json')?saved:[saved],201)}
@@ -66,5 +66,10 @@ await t.page.evaluate(order=>localStorage.setItem('MyBusinessCRM.orders.v1',JSON
 t=await setup();await login(t.page,'other@example.test');
 for(let i=0;i<1001;i++){const id='33333333-3333-4333-a333-'+String(i).padStart(12,'0');rows.set(id,{id,user_id:B,created_at:'2026-10-28T00:00:00Z',client_name:'Проверка страниц',phone:null,order_date:'2026-10-28',address:null,work_type:null,equipment:null,amount:'100.10',expenses:'20.05',status:'Новая заявка',comment:null})}
 const contract=await t.page.evaluate(async ({owner,order})=>{const adapter=await CRMCloud.create(CRM_CONFIG);const all=await adapter.all(owner);const mapped=CRMCloud.toRow({...order,id:crypto.randomUUID()},owner);const round=CRMCloud.fromRow(mapped);return {count:all.length,round,local:order,mapped}}, {owner:B,order:localOrder});assert.equal(contract.count,1001);assert.equal(contract.round.client,localOrder.client);assert.equal(contract.mapped.user_id,B);assert.equal(contract.mapped.amount,100.1);await t.context.close();
+apiPageSize=100;
+t=await setup();await login(t.page,'other@example.test');
+assert.equal(await t.page.locator('#order-list .order-item').count(),1001);
+assert.match(await t.page.locator('#orders-count').textContent(),/1001 из 1001/);
+await t.context.close();
 console.log('PASS: real SDK mocked HTTP — login errors, Auth/session restore+refresh, cloud CRUD, RLS error, failed/lost response retries, profit, filters, mobile, two devices, account isolation, backup+idempotent migration, unchanged local source, local fallback, secret-key rejection.');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

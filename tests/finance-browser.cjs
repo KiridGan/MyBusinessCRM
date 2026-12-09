@@ -1,6 +1,6 @@
 // Test the published entry point with the real vendored SDK and a synthetic, isolated backend.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {launchMockBrowser,readAsset,mockAccessToken:jwt,mockPassword,mockRefreshToken,blockUnexpectedRequest}=require('./fixtures/browser-environment.cjs');
+const {launchMockBrowser,readAsset,mockAccessToken:jwt,mockPassword,mockRefreshToken,mockPage,blockUnexpectedRequest}=require('./fixtures/browser-environment.cjs');
 const root=path.resolve(__dirname,'..'),origin='https://crm.test',api='https://financefixtures.supabase.co';
 const A='11111111-1111-4111-a111-111111111111',B='22222222-2222-4222-a222-222222222222';
 const id=n=>`77777777-7777-4777-a777-${String(n).padStart(12,'0')}`;
@@ -42,7 +42,7 @@ if(u.pathname==='/rest/v1/crm_order_payments')return respond({code:'PGRST205',me
     if(failJournal&&u.pathname.endsWith('/equipment_expenses'))return respond({code:'503',message:'fixture unavailable'},503);
     assert.equal(u.searchParams.get('user_id'),'eq.'+owner);
     const cols=u.searchParams.get('select');
-    return respond(list.filter(x=>x.user_id===owner).map(row=>cols==='*'?row:Object.fromEntries(cols.split(',').map(col=>[col,row[col]]))));
+    return respond(mockPage(list.filter(x=>x.user_id===owner),u).map(row=>cols==='*'?row:Object.fromEntries(cols.split(',').map(col=>[col,row[col]]))));
    }
    if(u.origin!==origin)return blockUnexpectedRequest(route);
    let file=decodeURIComponent(u.pathname.slice(1))||'index.html';

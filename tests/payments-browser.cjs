@@ -1,6 +1,6 @@
 // Test the published entry point with the real vendored SDK and a synthetic, isolated backend.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {launchMockBrowser,readAsset,mockAccessToken:jwt,mockPassword,mockRefreshToken,blockUnexpectedRequest}=require('./fixtures/browser-environment.cjs');
+const {launchMockBrowser,readAsset,mockAccessToken:jwt,mockPassword,mockRefreshToken,mockPage,blockUnexpectedRequest}=require('./fixtures/browser-environment.cjs');
 const root=path.resolve(__dirname,'..'),origin='https://crm.test',api='https://financefixtures.supabase.co';
 const A='11111111-1111-4111-a111-111111111111',B='22222222-2222-4222-a222-222222222222';
 const id=n=>`77777777-7777-4777-a777-${String(n).padStart(12,'0')}`;
@@ -69,7 +69,7 @@ const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
     const cols=u.searchParams.get('select');
     const embedded=cols.includes(',correction:');
     if(legacy&&embedded)return respond({code:'PGRST200'},400);
-    return respond(list.filter(x=>x.user_id===owner).map(row=>{
+    return respond(mockPage(list.filter(x=>x.user_id===owner),u).map(row=>{
      if(cols==='*')return row;
      const item=Object.fromEntries(cols.split(',correction:')[0].split(',').map(col=>[col,row[col]]));
      if(embedded)item.correction=row.correction||null;
@@ -223,6 +223,17 @@ const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
   assert.equal(await workButton(reconcile,'Данные другого владельца').isVisible(),true);
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),true);
   assert.equal(await reconcile.getByText('Старый заказ без оплат',{exact:true}).count(),0);
+  await p.getByRole('navigation').getByRole('button',{name:'Заказы',exact:true}).click();
+  const otherCard=p.locator('#order-list [data-order-id="'+id(4)+'"]');
+  await otherCard.getByText(/Получено: 0 ₽/).waitFor();
+  // The backend has received a confirmed payment from another device.
+  rows.crm_order_payments.push({
+   id:id(70),user_id:B,order_id:id(4),kind:'receipt',paid_on:'2026-12-03',
+   amount:125.50,method:'transfer',note:'',created_at:stamp,
+  });
+  await p.locator('#reload-orders').click();
+  await otherCard.getByText(/Получено: 125,50 ₽/).waitFor();
+  assert.equal(requests.filter(([method,p])=>method==='POST'&&p==='/rest/v1/rpc/crm_record_order_payment').length,6);
   assert.deepEqual(errors,[]);
   console.log('PASS payment UI: advance, second receipt, same-ID retry after lost reply, refund rejection and valid refund, finance filters, calculated profit unchanged, mobile, logout, legacy API and repeat-safe corrections, finance worklists, direct modal, live list transition, focus and account isolation.');
  } finally {await browser.close();}

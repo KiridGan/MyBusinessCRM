@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {launchMockBrowser,readAsset,mockAccessToken:jwt,mockPassword,mockRefreshToken,blockUnexpectedRequest}=require('./fixtures/browser-environment.cjs');
+const {launchMockBrowser,readAsset,mockAccessToken:jwt,mockPassword,mockRefreshToken,mockPage,blockUnexpectedRequest}=require('./fixtures/browser-environment.cjs');
 const root=path.resolve(__dirname,'..'),origin='https://home.test',api='https://homefixture.supabase.co';
 const A='11111111-1111-4111-a111-111111111111',B='22222222-2222-4222-a222-222222222222';
 const id=n=>'77777777-7777-4777-a777-'+String(n).padStart(12,'0');
@@ -46,7 +46,7 @@ const rows={orders:[
     if(!list||req.method()!=='GET')throw Error('Unexpected request: '+u.pathname+' '+req.method());
     if(failCash&&table==='crm_order_payments')return respond({code:'503',message:'Payments unavailable'},503);
     assert.equal(u.searchParams.get('user_id'),'eq.'+owner);
-    return respond(list.filter(x=>x.user_id===owner));
+    return respond(mockPage(list.filter(x=>x.user_id===owner),u));
    }
    if(u.origin!==origin)return blockUnexpectedRequest(route);
    let file=decodeURIComponent(u.pathname.slice(1))||'index.html';
