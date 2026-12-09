@@ -1,12 +1,11 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {chromium}=require('playwright');
+const {launchMockBrowser,readAsset,mockAccessToken:jwt,mockPassword,mockRefreshToken,blockUnexpectedRequest}=require('./fixtures/browser-environment.cjs');
 const root=path.resolve(__dirname,'..'),origin='https://home.test',api='https://homefixture.supabase.co';
 const A='11111111-1111-4111-a111-111111111111',B='22222222-2222-4222-a222-222222222222';
 const id=n=>'77777777-7777-4777-a777-'+String(n).padStart(12,'0');
 const day='2026-12-04',stamp=day+'T04:30:00Z';
 const user=id=>({id,aud:'authenticated',role:'authenticated',email:id===A?'a@example.test':'b@example.test',app_metadata:{},user_metadata:{}});
-const jwt=id=>[Buffer.from('{"alg":"HS256","typ":"JWT"}').toString('base64url'),Buffer.from(JSON.stringify({sub:id,role:'authenticated',exp:Math.floor(Date.now()/1000)+3600})).toString('base64url'),'fixture'].join('.');
-const makeSession=id=>({access_token:jwt(id),refresh_token:'fixture-refresh-'+id,expires_in:3600,token_type:'bearer',user:user(id)});
+const makeSession=id=>({access_token:jwt(id),refresh_token:mockRefreshToken(id),expires_in:3600,token_type:'bearer',user:user(id)});
 const o=(n,u,client,status,date,amount,start=null,end=null)=>({id:id(n),user_id:u,created_at:stamp,client_name:client,status,order_date:date,amount,expenses:0,planned_start:start,planned_end:end});
 const m=(n,name,extra={})=>({id:id(n),user_id:A,name,archived_at:null,status:'Свободна',meter_value:100,next_service_date:null,next_service_meter:null,service_warning_threshold:10,meter_kind:'hours',...extra});
 const rows={orders:[
@@ -24,9 +23,9 @@ const rows={orders:[
   {id:id(22),user_id:A,order_id:id(5),kind:'receipt',paid_on:'2026-11-25',amount:1000,correction:{reason:'Дубль'}}
  ]};
 (async()=>{
- const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
+ const browser=await launchMockBrowser();
  try{
-  const c=await browser.newContext({viewport:{width:390,height:844},timezoneId:'Asia/Novosibirsk'});
+  const c=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844},timezoneId:'Asia/Novosibirsk'});
   const p=await c.newPage(), requests=[], errors=[];let failCash=false,failFleet=false;
   p.on('pageerror',err=>errors.push(err.stack));
   await p.clock.setFixedTime(new Date(stamp));
@@ -49,16 +48,17 @@ const rows={orders:[
     assert.equal(u.searchParams.get('user_id'),'eq.'+owner);
     return respond(list.filter(x=>x.user_id===owner));
    }
-   if(u.origin!==origin)throw Error('Unexpected network request: '+u.origin);
+   if(u.origin!==origin)return blockUnexpectedRequest(route);
    let file=decodeURIComponent(u.pathname.slice(1))||'index.html';
    if(file==='config.js')return route.fulfill({contentType:'text/javascript',body:`window.CRM_CONFIG={supabaseUrl:${JSON.stringify(api)},supabasePublishableKey:'sb_publishable_HOMEFIXTURE'};`});
    file=path.resolve(root,file); if(!file.startsWith(root+path.sep)||!fs.existsSync(file))return route.fulfill({status:404,body:''});
+   if(file.endsWith('/index.html'))return route.fulfill({contentType:'text/html; charset=utf-8',body:readAsset(file,origin,api)});
    return route.fulfill({path:file});
   });
   const button=n=>p.getByRole('button',{name:n,exact:true});
   async function login(email){
    await p.locator('#login-email').fill(email);
-   await p.locator('#login-password').fill('synthetic-fixture-not-a-password');
+   await p.locator('#login-password').fill(mockPassword);
    await button('Войти').click();
    await p.waitForFunction(()=>document.getElementById('sync-state').textContent.startsWith('Обновлено'));
   }

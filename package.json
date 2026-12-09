@@ -2,8 +2,8 @@
   "name": "mybusinesscrm",
   "private": true,
   "scripts": {
-    "check": "node --check cloud.js && node --check orders.js && node --check order-card-core.js && node --check config.js && node --check equipment-core.js && node --check equipment.js && node --check participation-core.js && node --check order-participation.js && node --check equipment-usage.js && node --check finance-core.js && node --check finance.js && node --check payments-core.js && node --check payments.js && node --check schedule-core.js && node --check schedule.js && node --check home-core.js && node --check home.js",
-    "test": "node tests/equipment-core.cjs && node tests/fleet-core.cjs && node tests/equipment-db.cjs && node tests/fleet-db.cjs && node tests/equipment-concurrency.cjs && node tests/migration-security.cjs && node tests/browser.cjs && node tests/equipment-browser.cjs && node tests/participation-browser.cjs && node tests/equipment-meter.cjs && node tests/meter-browser.cjs && node tests/participation-discovery.cjs && node tests/finance-core.cjs && node tests/finance-browser.cjs && node tests/payments-core.cjs && node tests/payments-db.cjs && node tests/payments-browser.cjs && npm run test:schedule && npm run test:home && node tests/theme-contrast.cjs && node tests/order-card-core.cjs",
+    "check": "node --check cloud.js && node --check orders.js && node --check order-card-core.js && node --check config.js && node --check equipment-core.js && node --check equipment.js && node --check participation-core.js && node --check order-participation.js && node --check equipment-usage.js && node --check finance-core.js && node --check finance.js && node --check payments-core.js && node --check payments.js && node --check schedule-core.js && node --check schedule.js && node --check home-core.js && node --check home.js && node --check environment.js && node --check install.js && node --check service-worker.js && node --check scripts/serve-test.mjs && node --check tests/environment-browser.cjs",
+    "test": "node tests/equipment-core.cjs && node tests/fleet-core.cjs && node tests/equipment-db.cjs && node tests/fleet-db.cjs && node tests/equipment-concurrency.cjs && node tests/migration-security.cjs && node tests/browser.cjs && node tests/equipment-browser.cjs && node tests/participation-browser.cjs && node tests/equipment-meter.cjs && node tests/meter-browser.cjs && node tests/participation-discovery.cjs && node tests/finance-core.cjs && node tests/finance-browser.cjs && node tests/payments-core.cjs && node tests/payments-db.cjs && node tests/payments-browser.cjs && npm run test:schedule && npm run test:home && node tests/theme-contrast.cjs && node tests/order-card-core.cjs && npm run test:environment",
     "test:concurrency": "node tests/equipment-concurrency.cjs",
     "test:migration-security": "node tests/migration-security.cjs",
     "test:meter": "node tests/equipment-meter.cjs && node tests/meter-browser.cjs",
@@ -11,7 +11,10 @@
     "test:finance": "node tests/finance-core.cjs && node tests/finance-browser.cjs",
     "test:payments": "node tests/payments-core.cjs && node tests/payments-db.cjs && node tests/payments-browser.cjs",
     "test:schedule": "node tests/schedule-core.cjs && node tests/schedule-db.cjs && node tests/schedule-browser.cjs",
-    "test:home": "node tests/home-browser.cjs"
+    "test:home": "node tests/home-browser.cjs",
+    "serve:test": "node scripts/serve-test.mjs",
+    "test:environment": "npm run test:environment:node && node --test tests/environment-browser.cjs",
+    "test:environment:node": "node --test tests/environment.cjs tests/test-server.cjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.14",

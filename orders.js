@@ -1,23 +1,21 @@
 (() => {
 'use strict';
-const KEY='MyBusinessCRM.orders.v1', $=id=>document.getElementById(id);
+const $=id=>document.getElementById(id);
 const api=globalThis.CRMCloud, statuses=api.STATUSES,fields=api.FIELDS;
 const form=$('order-form'),dialog=$('order-dialog');
 const money=n=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2}).format(n);
 const profit=o=>(Math.round(o.cost*100)-Math.round(o.expenses*100))/100;
-let store,orders=[],editing=null,draftId=null,user=null,epoch=0,loading=false,busy=false,loaded=false,storageBroken=false,requestId=0;
+let store={mode:'blocked'},cloud=false,orders=[],editing=null,draftId=null,user=null,epoch=0,loading=false,busy=false,loaded=false,storageBroken=false,requestId=0;
 let backupSnapshot=null;
-try {if(!globalThis.CRM_CONFIG)throw Error('Не найден config.js. Проверьте файлы проекта.');store=api.create(CRM_CONFIG)}catch(e){store={mode:'blocked'};$('storage-error').hidden=false;$('storage-error').textContent=e.message}
-const cloud=store.mode==='cloud';
 window.addEventListener('load',()=>{const status=document.getElementById('participation-status');if(status&&!globalThis.CRMParticipation?.initialized){status.textContent='Не удалось запустить модуль «Техника и подрядчики». Проверьте загрузку order-participation.js, participation-core.js и equipment-core.js; обновите страницу. Заказы можно сохранять отдельно.';status.classList.add('order-error')}});
 function publishSession(){globalThis.CRMRuntime={store,user,getOrders:()=>orders.slice(),ordersReady:()=>loaded&&$('storage-error').hidden,orderBusy:()=>busy,openOrder:id=>{const o=orders.find(o=>o.id===id);if(o)openForm(o)},openDraft:seed=>openForm(null,seed),renderOrders:()=>{renderOrders();controls();if(dialog.open)updateProfit()}};window.dispatchEvent(new CustomEvent('crm-auth',{detail:globalThis.CRMRuntime}))}
 publishSession();
 function error(text){$('storage-error').hidden=false;$('storage-error').textContent=text}
 function canUse(){return store.mode==='local'||(cloud&&!!user)}
-function controls(){const blocked=!canUse()||busy;for(const el of [$('add-order'),...document.querySelectorAll('#orders-view .order-actions button')])el.disabled=blocked;for(const el of form.querySelectorAll('button,input,select,textarea'))el.disabled=busy;$('reload-orders').disabled=busy||loading;$('logout').disabled=busy;$('login-form').querySelector('button').disabled=busy;$('auth-panel').hidden=!cloud||!!user;$('account-panel').hidden=!cloud||!user;$('account-email').textContent=user?.email||'';$('migration-panel').hidden=!cloud||!user;migrationInfo();}
-function readLocal(){const raw=localStorage.getItem(KEY);const result=raw===null?[]:JSON.parse(raw);if(!Array.isArray(result)||!result.every(api.valid)||new Set(result.map(o=>o.id)).size!==result.length)throw Error('local-corrupt');return result}
+function controls(){const blocked=!canUse()||busy;for(const el of [$('add-order'),...document.querySelectorAll('#orders-view .order-actions button')])el.disabled=blocked;for(const el of form.querySelectorAll('button,input,select,textarea'))el.disabled=busy;$('reload-orders').disabled=busy||loading;$('logout').disabled=busy;$('login-form').querySelector('button').disabled=busy;$('auth-panel').hidden=!cloud||!!user;$('account-panel').hidden=!cloud||!user;$('account-email').textContent=user?.email||'';$('migration-panel').hidden=!store.importAllowed||!user;migrationInfo();}
+function readLocal(){const raw=localStorage.getItem(store.ordersKey);const result=raw===null?[]:JSON.parse(raw);if(!Array.isArray(result)||!result.every(api.valid)||new Set(result.map(o=>o.id)).size!==result.length)throw Error('local-corrupt');return result}
 function read(){try{orders=readLocal();storageBroken=false;loaded=true;$('storage-error').hidden=true}catch(e){storageBroken=true;loaded=false;error('Не удалось прочитать локальные заказы. Исходные данные не изменены. Не очищайте хранилище браузера; сохраните его резервную копию.')}}
-function persist(next){if(storageBroken){$('form-error').textContent='Сначала устраните ошибку чтения локальных данных.';return false}try{localStorage.setItem(KEY,JSON.stringify(next));orders=next;return true}catch(e){const text='Не удалось сохранить изменения в браузере. Возможно, хранилище заполнено или запрещено. Заказ не изменён.';$('form-error').textContent=text;error(text);return false}}
+function persist(next){if(storageBroken){$('form-error').textContent='Сначала устраните ошибку чтения локальных данных.';return false}try{localStorage.setItem(store.ordersKey,JSON.stringify(next));orders=next;return true}catch(e){const text='Не удалось сохранить изменения в браузере. Возможно, хранилище заполнено или запрещено. Заказ не изменён.';$('form-error').textContent=text;error(text);return false}}
 for(const status of statuses){for(const select of [form.elements.status,$('order-filter')]){const option=document.createElement('option');option.value=option.textContent=status;select.append(option)}}
 function node(tag,text,cls){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el}
 function renderOrders(){const list=$('order-list');list.replaceChildren();const query=$('order-search').value.trim().toLocaleLowerCase('ru-RU');const status=$('order-filter').value;const filtered=orders.filter(o=>(!status||o.status===status)&&(!query||[o.client,o.phone,o.address,o.work,o.equipment,o.comment,o.date].join(' ').toLocaleLowerCase('ru-RU').includes(query)));
@@ -91,17 +89,45 @@ $('order-search').addEventListener('input',renderOrders);$('order-filter').addEv
 async function changeSession(session){const next=session?.user||null;if(next?.id===user?.id)return;epoch++;requestId++;loading=false;busy=false;user=next;publishSession();orders=[];loaded=false;backupSnapshot=null;if(dialog.open)dialog.close();form.reset();$('form-error').textContent='';$('order-message').textContent='';$('storage-error').hidden=true;$('auth-error').textContent='';$('migration-message').textContent='';$('order-search').value='';$('order-filter').value='';renderOrders();controls();migrationInfo();if(user)await refresh()}
 $('login-form').addEventListener('submit',async event=>{event.preventDefault();if(busy||!cloud)return;busy=true;controls();$('auth-error').textContent='';const password=$('login-password').value;try{const {data,error:failure}=await store.client.auth.signInWithPassword({email:$('login-email').value.trim(),password});if(failure)throw failure;await changeSession(data.session)}catch(e){$('auth-error').textContent=api.message(e)}finally{$('login-password').value='';busy=false;controls()}});
 $('logout').addEventListener('click',async()=>{if(busy)return;if(dialog.open&&!confirm('Выйти? Несохранённые изменения формы будут потеряны.'))return;busy=true;controls();try{const {error:failure}=await store.client.auth.signOut({scope:'local'});if(failure)throw failure;await changeSession(null)}catch(e){error('Не удалось выйти. '+api.message(e))}finally{busy=false;controls()}});
-function migrationInfo(){if(!cloud||!user)return;try{const local=readLocal();$('migration-description').textContent=local.length?`Найдено локальных заказов: ${local.length}. Перенос будет выполнен только в аккаунт ${user.email}. Исходные записи останутся в браузере. Сначала скачайте резервную копию.`:'В этом браузере нет локальных заказов для переноса.';$('import-local').disabled=!local.length||busy||!backupSnapshot;$('export-local').disabled=busy}catch(e){$('migration-description').textContent='Локальные данные повреждены или недоступны. Импорт заблокирован, чтобы ничего не потерять. Резервную копию можно скачать без изменения исходных данных.';$('import-local').disabled=true}}
-$('export-local').addEventListener('click',()=>{try{const raw=localStorage.getItem(KEY);const payload=JSON.stringify({format:'MyBusinessCRM.local-backup.v1',exported_at:new Date().toISOString(),source_key:KEY,raw},null,2);const url=URL.createObjectURL(new Blob([payload],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='MyBusinessCRM-orders-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);backupSnapshot=raw;$('migration-message').textContent='Резервная копия отправлена на скачивание. Убедитесь, что файл сохранён, прежде чем переносить заказы.';migrationInfo()}catch(e){$('migration-message').textContent='Браузер не разрешил скачать копию. Импорт не начат.'}});
-$('import-local').addEventListener('click',async()=>{if(!cloud||!user||busy)return;let local;try{local=readLocal();if(!backupSnapshot||backupSnapshot!==localStorage.getItem(KEY))throw Error()}catch(e){backupSnapshot=null;migrationInfo();$('migration-message').textContent='Локальные данные изменились или недоступны. Скачайте свежую резервную копию.';return}if(!confirm(`Перенести ${local.length} заказов в аккаунт ${user.email}? Подтвердите, что резервная копия сохранена. Локальные данные останутся без изменений.`))return;
-const version=epoch,owner=user.id;requestId++;loading=false;busy=true;controls();const ledgerKey='MyBusinessCRM.migrated.'+new URL(CRM_CONFIG.supabaseUrl).hostname+'.'+owner;let saved=0,existing=0,different=0;try{let ledger;try{ledger=JSON.parse(localStorage.getItem(ledgerKey)||'{}');if(!ledger||typeof ledger!=='object'||Array.isArray(ledger))throw Error()}catch(e){throw Error('migration-ledger')}
+function migrationInfo(){if(!store.importAllowed||!user)return;try{const local=readLocal();$('migration-description').textContent=local.length?`Найдено локальных заказов: ${local.length}. Перенос будет выполнен только в аккаунт ${user.email}. Исходные записи останутся в браузере. Сначала скачайте резервную копию.`:'В этом браузере нет локальных заказов для переноса.';$('import-local').disabled=!local.length||busy||!backupSnapshot;$('export-local').disabled=busy}catch(e){$('migration-description').textContent='Локальные данные повреждены или недоступны. Импорт заблокирован, чтобы ничего не потерять. Резервную копию можно скачать без изменения исходных данных.';$('import-local').disabled=true}}
+$('export-local').addEventListener('click',()=>{if(!store.importAllowed||!user)return;try{const raw=localStorage.getItem(store.ordersKey);const payload=JSON.stringify({format:'MyBusinessCRM.local-backup.v1',exported_at:new Date().toISOString(),source_key:store.ordersKey,raw},null,2);const url=URL.createObjectURL(new Blob([payload],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='MyBusinessCRM-orders-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);backupSnapshot=raw;$('migration-message').textContent='Резервная копия отправлена на скачивание. Убедитесь, что файл сохранён, прежде чем переносить заказы.';migrationInfo()}catch(e){$('migration-message').textContent='Браузер не разрешил скачать копию. Импорт не начат.'}});
+$('import-local').addEventListener('click',async()=>{if(!store.importAllowed||!user||busy)return;let local;try{local=readLocal();if(!backupSnapshot||backupSnapshot!==localStorage.getItem(store.ordersKey))throw Error()}catch(e){backupSnapshot=null;migrationInfo();$('migration-message').textContent='Локальные данные изменились или недоступны. Скачайте свежую резервную копию.';return}if(!confirm(`Перенести ${local.length} заказов в аккаунт ${user.email}? Подтвердите, что резервная копия сохранена. Локальные данные останутся без изменений.`))return;
+const version=epoch,owner=user.id;requestId++;loading=false;busy=true;controls();const ledgerKey=store.importLedgerPrefix+owner;let saved=0,existing=0,different=0;try{let ledger;try{ledger=JSON.parse(localStorage.getItem(ledgerKey)||'{}');if(!ledger||typeof ledger!=='object'||Array.isArray(ledger))throw Error()}catch(e){throw Error('migration-ledger')}
 for(const order of local){if(version!==epoch)throw Error('session-changed');if(ledger[order.id]===JSON.stringify(order)){existing++;continue}const result=await store.importOne(order,owner);if(version!==epoch)throw Error('session-changed');if(result.state==='different'){different++;continue}if(result.state==='saved')saved++;else existing++;ledger[order.id]=JSON.stringify(order);localStorage.setItem(ledgerKey,JSON.stringify(ledger));$('migration-message').textContent=`Обработано: ${saved+existing+different} из ${local.length}.`}
 $('migration-message').textContent=`Перенос завершён. Сохранено: ${saved}, уже перенесено: ${existing}, отличаются от облачной версии: ${different}. Отличающиеся записи не перезаписаны. Локальные данные и резервная копия сохранены.`;
 }catch(e){if(version===epoch)$('migration-message').textContent=`Перенос остановлен. Подтверждено новых: ${saved}. `+(e.message==='migration-ledger'?'Не удалось прочитать журнал переноса. Исходные заказы сохранены.':api.message(e))+' Можно повторить перенос: существующие облачные записи не будут перезаписаны.'}finally{if(version===epoch){busy=false;controls();migrationInfo();await refresh()}}});
-window.addEventListener('storage',event=>{if(event.key===KEY||event.key===null){backupSnapshot=null;if(!cloud&&store.mode==='local'){read();renderOrders();if(dialog.open)dialog.close()}migrationInfo()}});
+window.addEventListener('storage',event=>{if(store.ordersKey&&(event.key===store.ordersKey||event.key===null)){backupSnapshot=null;if(!cloud&&store.mode==='local'){read();renderOrders();if(dialog.open)dialog.close()}migrationInfo()}});
 window.addEventListener('hashchange',()=>{if(location.hash!=='#orders'&&dialog.open&&!busy)dialog.close();if(location.hash==='#orders')refresh()});
 window.addEventListener('online',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});setInterval(()=>{if(!document.hidden&&location.hash==='#orders')refresh()},30000);
-if(store.mode==='local'){$('storage-description').textContent='Supabase ещё не настроен: Publishable key добавляется в config.js. Пока заказы хранятся только в этом браузере (localStorage), без синхронизации. Очистка данных браузера удалит их.';read();renderOrders();controls()}
-else if(cloud){$('storage-description').textContent='После входа заказы сохраняются в Supabase и доступны под вашим аккаунтом на других устройствах. Пароль не сохраняется; сессия входа хранится в этом браузере. На общем устройстве выходите из аккаунта.';renderOrders();controls();store.client.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>changeSession(session),0)});store.client.auth.getSession().then(({data,error:failure})=>{if(failure)throw failure;return changeSession(data.session)}).catch(e=>{$('auth-error').textContent=api.message(e);controls()})}
-else {$('storage-description').textContent='Подключение не настроено. Исправьте конфигурацию; локальные данные не изменены.';renderOrders();controls()}
+controls();
+(async()=>{
+  try {
+    store=await api.create(globalThis.CRM_CONFIG);
+  } catch(e) {
+    $('storage-description').textContent='Подключение не настроено. Проверьте конфигурацию.';
+    if(document.documentElement.dataset.crmEnvironment==='test'){
+      $('environment-error').textContent=e.message;
+      $('environment-error').hidden=false;
+    } else error(e.message);
+    renderOrders();
+    return;
+  }
+  cloud=store.mode==='cloud';
+  publishSession();
+  if(!cloud){
+    $('storage-description').textContent='Supabase ещё не настроен: Publishable key добавляется в config.js. Пока заказы хранятся только в этом браузере (localStorage), без синхронизации. Очистка данных браузера удалит их.';
+    read();
+    renderOrders();
+    controls();
+    return;
+  }
+  $('storage-description').textContent='После входа заказы сохраняются в Supabase и доступны под вашим аккаунтом на других устройствах. Пароль не сохраняется; сессия входа хранится в этом браузере. На общем устройстве выходите из аккаунта.';
+  renderOrders();
+  controls();
+  store.client.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>changeSession(session),0)});
+  store.client.auth.getSession().then(({data,error:failure})=>{
+    if(failure)throw failure;
+    return changeSession(data.session);
+  }).catch(e=>{$('auth-error').textContent=api.message(e);controls()});
+})();
 })();

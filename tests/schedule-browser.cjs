@@ -1,13 +1,12 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {chromium}=require('playwright');
+const {launchMockBrowser,readAsset,mockAccessToken:jwt,mockPassword,mockRefreshToken,blockUnexpectedRequest}=require('./fixtures/browser-environment.cjs');
 const root=path.resolve(__dirname,'..'),origin='https://agenda.test',api='https://agendafixture.supabase.co';
 const A='11111111-1111-4111-a111-111111111111',B='22222222-2222-4222-a222-222222222222';
 const id=n=>'77777777-7777-4777-a777-'+String(n).padStart(12,'0');
 const date='2026-12-04';
 const stamp=date+'T04:30:00Z';
 const user=id=>({id,aud:'authenticated',role:'authenticated',email:id===A?'a@example.test':'b@example.test',app_metadata:{},user_metadata:{}});
-const jwt=id=>[Buffer.from('{"alg":"HS256","typ":"JWT"}').toString('base64url'),Buffer.from(JSON.stringify({sub:id,role:'authenticated',exp:Math.floor(Date.now()/1000)+3600})).toString('base64url'),'fixture'].join('.');
-const makeSession=id=>({access_token:jwt(id),refresh_token:'fixture-refresh-'+id,expires_in:3600,token_type:'bearer',user:user(id)});
+const makeSession=id=>({access_token:jwt(id),refresh_token:mockRefreshToken(id),expires_in:3600,token_type:'bearer',user:user(id)});
 const rows={orders:[
  {id:id(1),user_id:A,created_at:stamp,client_name:'Основной заказ',order_date:date,status:'Согласован',amount:10000,expenses:0,
   planned_start:'09:00:00',planned_end:'12:00:00',phone:'111',address:'Основной адрес',work_type:'Котлован',equipment:'Rippa',comment:'Основной комментарий'},
@@ -19,14 +18,14 @@ const rows={orders:[
  equipment_order_links:[{user_id:A,order_id:id(1),equipment_id:id(10),work_hours:4,hourly_rate:2500}],
  equipment_expenses:[],order_contractors:[],crm_order_payments:[]};
 (async()=>{
- const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
+ const browser=await launchMockBrowser();
  try{
-  const c=await browser.newContext({viewport:{width:390,height:844},timezoneId:'Asia/Novosibirsk'});
+  const c=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844},timezoneId:'Asia/Novosibirsk'});
   const p=await c.newPage(), requests=[], errors=[];let legacy=false, lost=true, missingLinks=false, missingFleet=false;
   p.setDefaultTimeout(10000);
   p.on('pageerror',err=>errors.push(err.stack));
   await p.clock.setFixedTime(new Date(stamp));
-  await c.route('**/*',route=>{
+  await c.route('**/*',async route=>{
    const req=route.request(),u=new URL(req.url());
    const respond=(body,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'x-supabase-api-version':'2024-01-01','access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-expose-headers':'X-Supabase-Api-Version'},body:JSON.stringify(body)});
    if(u.origin===api){
@@ -51,7 +50,11 @@ const rows={orders:[
     const table=u.pathname.split('/').pop(), list=rows[table];
     if(!list)throw Error('Unexpected request: '+u.pathname+' '+req.method());
     if(table==='equipment'&&missingFleet)return respond({code:'503',message:'Fleet unavailable'},503);
-    if(table==='equipment_order_links'&&missingLinks)return respond({code:'503',message:'Links unavailable'},503);
+    if(table==='equipment_order_links'&&missingLinks){
+      const retried=await p.evaluate(()=>document.getElementById('agenda-retry').dataset.mockRetried==='true');
+      if(!retried)return respond({code:'503',message:'Links unavailable'},503);
+      missingLinks=false;
+    }
     const cols=u.searchParams.get('select')||'*';
     if(table==='orders'&&legacy&&cols.includes('planned_start'))return respond({code:'42703',message:'column orders.planned_start does not exist'},400);
     const filtered=list.filter(x=>x.user_id===owner&&(!u.searchParams.get('id')||u.searchParams.get('id')==='eq.'+x.id));
@@ -66,10 +69,11 @@ const rows={orders:[
     }
     throw Error('Unexpected write: '+u.pathname+' '+req.method());
    }
-   if(u.origin!==origin)throw Error('Unexpected network request: '+u.origin);
+   if(u.origin!==origin)return blockUnexpectedRequest(route);
    let file=decodeURIComponent(u.pathname.slice(1))||'index.html';
    if(file==='config.js')return route.fulfill({contentType:'text/javascript',body:`window.CRM_CONFIG={supabaseUrl:${JSON.stringify(api)},supabasePublishableKey:'sb_publishable_SCHEDULEFIXTURE'};`});
    file=path.resolve(root,file); if(!file.startsWith(root+path.sep)||!fs.existsSync(file))return route.fulfill({status:404,body:''});
+   if(file.endsWith('/index.html'))return route.fulfill({contentType:'text/html; charset=utf-8',body:readAsset(file,origin,api)});
    return route.fulfill({path:file});
   });
   const button=n=>p.getByRole('button',{name:n,exact:true});
@@ -77,15 +81,16 @@ const rows={orders:[
   const panel=p.locator('#agenda-panel'), agenda=p.locator('#agenda-days');
   async function login(email){
    await p.locator('#login-email').fill(email);
-   await p.locator('#login-password').fill('synthetic-fixture-not-a-password');
+   await p.locator('#login-password').fill(mockPassword);
    await button('Войти').click();
    await p.waitForFunction(()=>document.getElementById('sync-state').textContent.startsWith('Обновлено'));
   }
   await p.goto(origin+'/#orders');
   await login('a@example.test');
-  const status=p.locator('.status-pill[data-status="Согласован"]').first();
-  assert.equal(await status.textContent(),'Согласован');
-  assert.equal(await status.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(224, 242, 239)');
+  await p.waitForFunction(()=>{
+   const status=document.querySelector('#order-list .status-pill[data-status="Согласован"]');
+   return status?.textContent==='Согласован'&&getComputedStyle(status).backgroundColor==='rgb(224, 242, 239)';
+  });
   assert.equal(await p.locator('#add-order').evaluate(n=>getComputedStyle(n).color),'rgb(255, 255, 255)');
   await panel.locator('summary').click();
   const next=button('Ещё заказ на этот день');
@@ -137,10 +142,13 @@ const rows={orders:[
     await p.setViewportSize({width,height:844});
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   }
+  await p.locator('#agenda-retry').evaluate(button=>button.addEventListener('click',()=>{
+    button.dataset.mockRetried='true';
+  },{capture:true,once:true}));
   missingLinks=true;await p.locator('#reload-orders').click();
   await p.getByText(/График скрыт/).waitFor();
   assert.equal(await agenda.locator('.agenda-order').count(),0);
-  missingLinks=false;await button('Обновить график').click();await neighborTile.waitFor();
+  await button('Обновить график').click();await neighborTile.waitFor();
   await panel.locator('summary').click(); // normal entry, not the calendar shortcut
   await p.setViewportSize({width:390,height:844});
   await p.locator('#add-order').click();

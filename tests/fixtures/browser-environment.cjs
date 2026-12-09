@@ -1,0 +1,48 @@
+const {chromium} = require('playwright');
+const {randomUUID} = require('node:crypto');
+const fs = require('node:fs');
+const fixtureExpiry = Math.floor(Date.now() / 1000) + 3600;
+const fixtureSignature = randomUUID();
+const fixtureRefreshPrefix = randomUUID();
+const mockPassword = randomUUID();
+
+function mockAccessToken(id) {
+  const header = Buffer.from(JSON.stringify({alg: 'HS256', typ: 'JWT'})).toString('base64url');
+  const claims = Buffer.from(JSON.stringify({sub: id, role: 'authenticated', exp: fixtureExpiry})).toString('base64url');
+  return [header, claims, fixtureSignature].join('.');
+}
+
+function mockRefreshToken(id) {
+  return fixtureRefreshPrefix + id;
+}
+
+async function blockUnexpectedRequest(route) {
+  const {origin} = new URL(route.request().url());
+  await route.abort('blockedbyclient');
+  throw Error('Unexpected network request to ' + origin);
+}
+
+function launchMockBrowser() {
+  return chromium.launch({
+    headless: true,
+    executablePath: process.env.CHROMIUM_PATH || undefined,
+    args: [
+      '--no-sandbox',
+      '--no-proxy-server',
+      '--disable-background-networking',
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost',
+    ],
+  });
+}
+
+function readAsset(file, origin, apiOrigin, path = '/') {
+  const contents = fs.readFileSync(file);
+  if (!file.endsWith('/index.html')) return contents;
+  const profile = JSON.stringify({mode: 'production', origin, path, apiOrigin});
+  return contents.toString().replace(
+    /(<script type="application\/json" id="crm-launch-profile">)[^<]+/,
+    (_, open) => open + profile,
+  );
+}
+
+module.exports = {launchMockBrowser, readAsset, mockAccessToken, mockRefreshToken, mockPassword, blockUnexpectedRequest};
