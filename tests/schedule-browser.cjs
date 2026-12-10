@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {launchMockBrowser,readAsset,mockAccessToken:jwt,mockPassword,mockRefreshToken,mockPage,blockUnexpectedRequest}=require('./fixtures/browser-environment.cjs');
+const {launchMockBrowser,readAsset,mockAccessToken:jwt,mockPassword,mockRefreshToken,mockPage,mockRevisionMatches,reviseMockRow,blockUnexpectedRequest}=require('./fixtures/browser-environment.cjs');
 const root=path.resolve(__dirname,'..'),origin='https://agenda.test',api='https://agendafixture.supabase.co';
 const A='11111111-1111-4111-a111-111111111111',B='22222222-2222-4222-a222-222222222222';
 const id=n=>'77777777-7777-4777-a777-'+String(n).padStart(12,'0');
@@ -41,7 +41,7 @@ const rows={orders:[
       const {p_order:o,p_equipment_id:m}=req.postDataJSON();
       assert.equal(o.user_id,owner);assert.equal(m,id(10));
       const prev=rows.orders.find(x=>x.id===o.id);
-      if(prev){assert.deepEqual({...prev,created_at:undefined},{...o,created_at:undefined});return respond(o.id);}
+      if(prev){assert.deepEqual({...prev,created_at:undefined,crm_revision:undefined},{...o,created_at:undefined,crm_revision:undefined});return respond(o.id);}
       rows.orders.push({...o,created_at:stamp});
       rows.equipment_order_links.push({user_id:owner,order_id:o.id,equipment_id:m,work_hours:0,hourly_rate:2500,work_distance:0});
       if(lost){lost=false;return respond({code:'503',message:'Response lost after commit'},503);}
@@ -57,11 +57,11 @@ const rows={orders:[
     }
     const cols=u.searchParams.get('select')||'*';
     if(table==='orders'&&legacy&&cols.includes('planned_start'))return respond({code:'42703',message:'column orders.planned_start does not exist'},400);
-    const filtered=list.filter(x=>x.user_id===owner&&(!u.searchParams.get('id')||u.searchParams.get('id')==='eq.'+x.id));
+    const filtered=list.filter(x=>x.user_id===owner&&(!u.searchParams.get('id')||u.searchParams.get('id')==='eq.'+x.id)&&mockRevisionMatches(x,u));
     if(req.method()==='GET')return respond(mockPage(filtered,u));
     if(table==='orders'&&req.method()==='PATCH'){
-      assert.equal(filtered.length,1);const o=req.postDataJSON();assert.equal(o.user_id,owner);
-      Object.assign(filtered[0],o);return respond(filtered[0]);
+      assert.equal(filtered.length,1);const o=req.postDataJSON();assert.equal(u.searchParams.get('user_id'),'eq.'+owner);
+      Object.assign(filtered[0],reviseMockRow(filtered[0],o));return respond(filtered[0]);
     }
     if(table==='orders'&&req.method()==='POST'){
       const o=req.postDataJSON();assert.equal(o.user_id,owner);const saved={...o,created_at:stamp};

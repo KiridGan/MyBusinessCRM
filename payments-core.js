@@ -11,11 +11,12 @@
     row.net=row.received-row.refunded;
   }
   function summarize(orders, entries, {from='',to=''}={}) {
-    if (from && to && from > to) throw Error('payment-invalid-period');
+    const {validDate}=CRMScheduleCore;
+    if ((from&&!validDate(from))||(to&&!validDate(to))||(from&&to&&from>to))throw Error('payment-invalid-period');
     const byOrder=new Map(), orderIndex=new Map(orders.map(o=>[o.id,o])), ids=new Set(), period=zero();
     const selected=[];
     for (const e of entries) {
-      if (!e.id || ids.has(e.id) || !orderIndex.has(e.order_id) || !/^\d{4}-\d{2}-\d{2}$/.test(e.paid_on||'')) throw Error('payment-invalid-row');
+      if (!e.id || ids.has(e.id) || !orderIndex.has(e.order_id) || !validDate(e.paid_on)) throw Error('payment-invalid-row');
       ids.add(e.id);
       const inPeriod=(!from || e.paid_on>=from) && (!to || e.paid_on<=to);
       if (inPeriod) selected.push(e);

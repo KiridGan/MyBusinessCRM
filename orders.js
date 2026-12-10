@@ -2,10 +2,11 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const api=globalThis.CRMCloud, statuses=api.STATUSES,fields=api.FIELDS;
-const form=$('order-form'),dialog=$('order-dialog');
+const form=$('order-form'),dialog=$('order-dialog'),reviewConflict=$('review-order-conflict');
 const money=n=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2}).format(n);
-const profit=o=>(Math.round(o.cost*100)-Math.round(o.expenses*100))/100;
-let store={mode:'blocked'},cloud=false,orders=[],editing=null,draftId=null,user=null,epoch=0,loading=false,busy=false,loaded=false,storageBroken=false,requestId=0;
+const cents=CRMFinanceCore.cents;
+const profit=o=>Number(cents(o.cost)-cents(o.expenses))/100;
+let store={mode:'blocked'},cloud=false,orders=[],editing=null,originalOrder=null,draftId=null,user=null,epoch=0,loading=false,busy=false,loaded=false,storageBroken=false,requestId=0;
 let backupSnapshot=null;
 window.addEventListener('load',()=>{const status=document.getElementById('participation-status');if(status&&!globalThis.CRMParticipation?.initialized){status.textContent='Не удалось запустить модуль «Техника и подрядчики». Проверьте загрузку order-participation.js, participation-core.js и equipment-core.js; обновите страницу. Заказы можно сохранять отдельно.';status.classList.add('order-error')}});
 function publishSession(){globalThis.CRMRuntime={store,user,getOrders:()=>orders.slice(),ordersReady:()=>loaded&&$('storage-error').hidden,orderBusy:()=>busy,openOrder:id=>{const o=orders.find(o=>o.id===id);if(o)openForm(o)},openDraft:seed=>openForm(null,seed),renderOrders:()=>{renderOrders();controls();if(dialog.open)updateProfit()}};window.dispatchEvent(new CustomEvent('crm-auth',{detail:globalThis.CRMRuntime}))}
@@ -60,8 +61,8 @@ for(const o of filtered){
 window.dispatchEvent(new Event('crm-orders-rendered'))}
 
 async function refresh(){if(!cloud||!user||loading||busy)return;const owner=user.id,version=epoch,id=++requestId;loading=true;controls();$('sync-state').textContent='Загружаем заказы…';try{const next=await store.all(owner);if(epoch!==version||id!==requestId)return;orders=next;loaded=true;$('storage-error').hidden=true;renderOrders();window.dispatchEvent(new Event('crm-orders-changed'));$('sync-state').textContent='Обновлено: '+new Date().toLocaleTimeString('ru-RU')+'. Автообновление каждые 30 секунд.'}catch(e){if(epoch===version&&id===requestId){error(api.message(e));window.dispatchEvent(new Event('crm-orders-stale'));$('sync-state').textContent='Не удалось обновить. '+(loaded?'Показаны ранее загруженные данные.':'Повторите загрузку.')}}finally{if(epoch===version&&id===requestId){loading=false;controls()}}}
-function updateProfit(){const state=document.getElementById('order-cost-state');if(state){state.hidden=!cloud||!!globalThis.CRMParticipation?.ready();state.textContent=state.hidden?'':'Данные подрядчиков не обновлены. Расчёт прибыли предварительный.'}const cost=Number(form.elements.cost.value)||0,expenses=Number(form.elements.expenses.value)||0;$('profit-preview').textContent=money(profit({cost,expenses})-(globalThis.CRMParticipation?.extraFor(editing)||0))}
-function openForm(order,seed){if(!canUse()||busy||dialog.open)return;editing=order?order.id:null;draftId=editing||crypto.randomUUID();form.reset();$('form-error').textContent='';$('form-title').textContent=order?'Редактирование заказа':'Новый заказ';if(order){for(const k of fields)form.elements[k].value=order[k]}else{const now=new Date();form.elements.date.value=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');form.elements.status.value=statuses[0];
+function updateProfit(){const state=document.getElementById('order-cost-state');if(state){state.hidden=!cloud||!!globalThis.CRMParticipation?.ready();state.textContent=state.hidden?'':'Данные подрядчиков не обновлены. Расчёт прибыли предварительный.'}const cost=Number(form.elements.cost.value),expenses=Number(form.elements.expenses.value);const valid=[form.elements.cost,form.elements.expenses].every(input=>input.validity.valid||input.validity.valueMissing);$('profit-preview').textContent=valid?money(profit({cost,expenses})-(globalThis.CRMParticipation?.extraFor(editing)||0)):'—'}
+function openForm(order,seed){if(!canUse()||busy||dialog.open)return;originalOrder=order;editing=order?order.id:null;reviewConflict.hidden=true;draftId=editing||crypto.randomUUID();form.reset();$('form-error').textContent='';$('form-title').textContent=order?'Редактирование заказа':'Новый заказ';if(order){for(const k of fields)form.elements[k].value=order[k]}else{form.elements.date.value=CRMScheduleCore.day();form.elements.status.value=statuses[0];
 if(seed?.date)form.elements.date.value=seed.date;
 if(seed?.equipmentName)form.elements.equipment.value=seed.equipmentName;
 }
@@ -70,7 +71,47 @@ form.elements.agenda_end.value=order?.plannedEnd||'';
 window.dispatchEvent(new CustomEvent('crm-order-form-open',{detail:{orderId:editing,draftId,machineId:seed?.machineId||''}}));
 updateProfit();dialog.showModal();form.elements.client.focus()}
 $('add-order').addEventListener('click',()=>openForm());for(const id of ['close-order','cancel-order'])$(id).addEventListener('click',()=>{if(!busy)dialog.close()});dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()});form.elements.cost.addEventListener('input',updateProfit);form.elements.expenses.addEventListener('input',updateProfit);
-form.addEventListener('submit',async event=>{event.preventDefault();if(!canUse()||busy)return;$('form-error').textContent='';if(!form.reportValidity())return;const order={id:draftId};for(const k of fields)order[k]=['cost','expenses'].includes(k)?Number(form.elements[k].value):form.elements[k].value.trim();
+const reviewFields=[
+  ...fields.map(key=>[key,key]),['plannedStart','agenda_start'],['plannedEnd','agenda_end']
+];
+reviewConflict.addEventListener('click',async ()=>{
+  if(busy||!user||!originalOrder)return;
+  const version=epoch;
+  busy=true;
+  controls();
+  try{
+    const current=await store.get(originalOrder.id,user.id);
+    if(version!==epoch)return;
+    if(!current){
+      $('form-error').textContent='Заказ недоступен. Черновик остался в форме, его поля можно скопировать.';
+      return;
+    }
+    const conflicts=[];
+    for(const [key,name] of reviewFields){
+      const input=form.elements[name],before=String(originalOrder[key]??''),latest=String(current[key]??'');
+      const numeric=key==='cost'||key==='expenses';
+      const entered=numeric&&input.value!==''?String(Number(input.value)):input.value.trim();
+      if(input.value===before||entered===before)input.value=latest;
+      else if(latest!==before&&entered!==latest){
+        const label=input.labels?.[0]?.textContent.trim()||name;
+        conflicts.push(label+' — '+(latest||'пусто'));
+      }
+    }
+    originalOrder=current;
+    reviewConflict.hidden=true;
+    updateProfit();
+    $('form-error').textContent=conflicts.length
+      ? 'Вы и другое устройство изменили одни и те же поля. Актуальные значения ниже. Ваши значения остались в форме. Сверьте их перед сохранением.\n'+conflicts.join('\n')
+      : 'Актуальные поля загружены. Ваши правки остались в форме. Проверьте заказ и сохраните его.';
+  }catch(e){if(version===epoch)$('form-error').textContent=api.message(e)}
+  finally{if(version===epoch){busy=false;controls()}}
+});
+form.addEventListener('submit',async event=>{event.preventDefault();if(!canUse()||busy)return;$('form-error').textContent='';if(!form.reportValidity())return;const order={id:draftId};
+for(const key of fields){
+  const entered=form.elements[key].value;
+  order[key]=key==='cost'||key==='expenses'?Number(entered)
+    :entered===originalOrder?.[key]?entered:entered.trim();
+}
 const schedule=cloud&&store.scheduleAvailable?.();
 if(schedule){
   order.plannedStart=form.elements.agenda_start.value;
@@ -83,10 +124,10 @@ if(machine&&!pick.name){$('form-error').textContent='Выбери другую �
 if(machine)order.equipment=pick.name;
 if(!api.valid(order)){$('form-error').textContent='Проверьте имя клиента, дату и неотрицательные суммы.';return}
 if(!cloud){const next=editing?orders.map(o=>o.id===editing?order:o):[order,...orders];if(persist(next)){dialog.close();renderOrders();$('order-message').textContent=editing?'Заказ обновлён.':'Заказ добавлен.'}return}
-const version=epoch,owner=user.id;requestId++;loading=false;busy=true;controls();try{const saved=await store.save(order,owner,!!editing,machine);if(version!==epoch)return;orders=editing?orders.map(o=>o.id===saved.id?saved:o):[saved,...orders.filter(o=>o.id!==saved.id)];loaded=true;dialog.close();$('storage-error').hidden=true;renderOrders();$('order-message').textContent=machine?'Заказ и выбранная машина сохранены. Фактические часы укажи в «Техника и подрядчики».':'Заказ сохранён в Supabase.';window.dispatchEvent(new Event('crm-orders-changed'))}catch(e){if(version===epoch)$('form-error').textContent=api.message(e)}finally{if(version===epoch){busy=false;controls()}}});
-async function deleteOrder(order){if(busy||!canUse())return;if(!cloud){if(persist(orders.filter(o=>o.id!==order.id))){renderOrders();$('order-message').textContent='Заказ удалён.'}return}const version=epoch;requestId++;loading=false;busy=true;controls();try{await store.remove(order.id,user.id);if(version!==epoch)return;orders=orders.filter(o=>o.id!==order.id);renderOrders();$('order-message').textContent='Заказ удалён из Supabase.';window.dispatchEvent(new Event('crm-orders-changed'))}catch(e){if(version===epoch)error(api.message(e))}finally{if(version===epoch){busy=false;controls()}}}
+const version=epoch,owner=user.id;requestId++;loading=false;busy=true;controls();try{const saved=await store.save(order,owner,originalOrder,machine);if(version!==epoch)return;orders=editing?orders.map(o=>o.id===saved.id?saved:o):[saved,...orders.filter(o=>o.id!==saved.id)];loaded=true;dialog.close();$('storage-error').hidden=true;renderOrders();$('order-message').textContent=machine?'Заказ и выбранная машина сохранены. Фактические часы укажи в «Техника и подрядчики».':'Заказ сохранён в Supabase.';window.dispatchEvent(new Event('crm-orders-changed'))}catch(e){if(version===epoch){$('form-error').textContent=api.message(e);reviewConflict.hidden=e?.message!=='order-conflict'}}finally{if(version===epoch){busy=false;controls()}}});
+async function deleteOrder(order){if(busy||!canUse())return;if(!cloud){if(persist(orders.filter(o=>o.id!==order.id))){renderOrders();$('order-message').textContent='Заказ удалён.'}return}const version=epoch;requestId++;loading=false;busy=true;controls();try{await store.remove(order);if(version!==epoch)return;orders=orders.filter(o=>o.id!==order.id);renderOrders();$('order-message').textContent='Заказ удалён из Supabase.';window.dispatchEvent(new Event('crm-orders-changed'))}catch(e){if(version===epoch)error(api.message(e))}finally{if(version===epoch){busy=false;controls()}}}
 $('order-search').addEventListener('input',renderOrders);$('order-filter').addEventListener('change',renderOrders);$('reset-filters').addEventListener('click',()=>{$('order-search').value='';$('order-filter').value='';renderOrders()});$('reload-orders').addEventListener('click',refresh);
-async function changeSession(session){const next=session?.user||null;if(next?.id===user?.id)return;epoch++;requestId++;loading=false;busy=false;user=next;publishSession();orders=[];loaded=false;backupSnapshot=null;if(dialog.open)dialog.close();form.reset();$('form-error').textContent='';$('order-message').textContent='';$('storage-error').hidden=true;$('auth-error').textContent='';$('migration-message').textContent='';$('order-search').value='';$('order-filter').value='';renderOrders();controls();migrationInfo();if(user)await refresh()}
+async function changeSession(session){const next=session?.user||null;if(next?.id===user?.id)return;epoch++;requestId++;loading=false;busy=false;user=next;orders=[];loaded=false;backupSnapshot=null;originalOrder=null;if(dialog.open)dialog.close();form.reset();$('form-error').textContent='';$('order-message').textContent='';$('storage-error').hidden=true;$('auth-error').textContent='';$('migration-message').textContent='';$('order-search').value='';$('order-filter').value='';publishSession();renderOrders();controls();migrationInfo();if(user)await refresh()}
 $('login-form').addEventListener('submit',async event=>{event.preventDefault();if(busy||!cloud)return;busy=true;controls();$('auth-error').textContent='';const password=$('login-password').value;try{const {data,error:failure}=await store.client.auth.signInWithPassword({email:$('login-email').value.trim(),password});if(failure)throw failure;await changeSession(data.session)}catch(e){$('auth-error').textContent=api.message(e)}finally{$('login-password').value='';busy=false;controls()}});
 $('logout').addEventListener('click',async()=>{if(busy)return;if(dialog.open&&!confirm('Выйти? Несохранённые изменения формы будут потеряны.'))return;busy=true;controls();try{const {error:failure}=await store.client.auth.signOut({scope:'local'});if(failure)throw failure;await changeSession(null)}catch(e){error('Не удалось выйти. '+api.message(e))}finally{busy=false;controls()}});
 function migrationInfo(){if(!store.importAllowed||!user)return;try{const local=readLocal();$('migration-description').textContent=local.length?`Найдено локальных заказов: ${local.length}. Перенос будет выполнен только в аккаунт ${user.email}. Исходные записи останутся в браузере. Сначала скачайте резервную копию.`:'В этом браузере нет локальных заказов для переноса.';$('import-local').disabled=!local.length||busy||!backupSnapshot;$('export-local').disabled=busy}catch(e){$('migration-description').textContent='Локальные данные повреждены или недоступны. Импорт заблокирован, чтобы ничего не потерять. Резервную копию можно скачать без изменения исходных данных.';$('import-local').disabled=true}}

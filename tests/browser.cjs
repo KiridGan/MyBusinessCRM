@@ -1,6 +1,6 @@
 // Integration tests use the real vendored Supabase SDK and intercepted HTTP only.
 // No production credentials, orders or external network connections are used.
-const {launchMockBrowser,readAsset,mockAccessToken:token,mockPassword,mockRefreshToken,blockUnexpectedRequest}=require('./fixtures/browser-environment.cjs');
+const {launchMockBrowser,readAsset,mockAccessToken:token,mockPassword,mockRefreshToken,blockUnexpectedRequest,mockRevisionMatches,reviseMockRow}=require('./fixtures/browser-environment.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..'),PROJECT='https://crmfixture.supabase.co';
 const A='11111111-1111-4111-a111-111111111111',B='22222222-2222-4222-a222-222222222222';
@@ -8,7 +8,7 @@ const user=id=>({id,aud:'authenticated',role:'authenticated',email:id===A?'owner
 const session=id=>({access_token:token(id),refresh_token:mockRefreshToken(id),token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user:user(id)});
 const localOrder={id:'legacy-test-1',client:'Локальная заявка',phone:'123',date:'2026-10-28',address:'Объект',work:'Работы',equipment:'Кран',cost:100.1,expenses:20.05,status:'Новая заявка',comment:'<img src=x onerror=alert(1)>'};
 (async()=>{const browser=await launchMockBrowser();try{
-const rows=new Map(),requests=[];let failSave=false,dropAfterSave=false,deny=false,refreshes=0,apiPageSize=500;
+const rows=new Map(),requests=[];let failSave=false,dropAfterSave=false,deny=false,refreshes=0,apiPageSize=500,legacyRevision=false;
 async function setup({local=false,secret=false,seed=false}={}){const context=await browser.newContext({serviceWorkers:'block',acceptDownloads:true});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
 await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url());
 const respond=(body,status=200)=>route.fulfill({status,contentType:'application/json',headers:{'x-supabase-api-version':'2024-01-01','access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-expose-headers':'X-Supabase-Api-Version'},body:JSON.stringify(body)});
@@ -23,14 +23,22 @@ if(url.pathname==='/auth/v1/token'){const body=req.postDataJSON();if(url.searchP
 const owner=[A,B].find(id=>req.headers().authorization===`Bearer ${token(id)}`);
 if(!owner)return respond({code:'PGRST301',message:'Unrecognized mock session'},401);
 if(url.pathname==='/auth/v1/user')return respond(user(owner));if(url.pathname==='/auth/v1/logout')return respond({});
-if(['/rest/v1/equipment','/rest/v1/equipment_order_links','/rest/v1/order_contractors'].includes(url.pathname)&&req.method()==='GET')return respond([]);if(url.pathname==='/rest/v1/orders'){
+if(url.pathname==='/rest/v1/rpc/crm_delete_order_at_revision'){
+  const {p_order_id:id,p_expected_revision:expected}=req.postDataJSON();
+  const row=rows.get(id);
+  if(row?.user_id!==owner||row.crm_revision!==expected)return respond({code:'P0001',message:'Order version changed or unavailable'},400);
+  rows.delete(id);
+  return respond(id);
+}
+if(['/rest/v1/equipment','/rest/v1/equipment_order_links','/rest/v1/order_contractors','/rest/v1/equipment_expenses'].includes(url.pathname)&&req.method()==='GET')return respond([]);if(url.pathname==='/rest/v1/orders'){
+if(legacyRevision&&url.searchParams.get('select')?.includes('crm_revision'))return respond({code:'42703',message:'column orders.crm_revision does not exist'},400);
 let found=[...rows.values()].filter(r=>r.user_id===owner);const uid=url.searchParams.get('user_id');if(uid)found=found.filter(r=>r.user_id===uid.slice(3));const id=url.searchParams.get('id');if(id)found=found.filter(r=>r.id===id.slice(3));
-if(req.method()==='GET'){const single=(req.headers().accept||'').includes('object+json');const offset=Number(url.searchParams.get('offset')||0),limit=Math.min(Number(url.searchParams.get('limit')||500),apiPageSize);found=found.slice(offset,offset+limit);return respond(single?(found[0]||null):found)}
+found=found.filter(r=>mockRevisionMatches(r,url));
+if(req.method()==='GET'){const single=(req.headers().accept||'').includes('object+json');const offset=Number(url.searchParams.get('offset')||0),limit=Math.min(Number(url.searchParams.get('limit')||500),apiPageSize);found=found.slice(offset,offset+limit);if(legacyRevision)found=found.map(({crm_revision,...r})=>r);return respond(single?(found[0]||null):found)}
 if(deny)return respond({code:'42501',message:'RLS violation'},403);
 if(failSave)return respond({code:'503',message:'Unavailable'},503);
-if(req.method()==='POST'){const body=req.postDataJSON();assert.equal(body.user_id,owner);if(rows.has(body.id)&&!req.headers().prefer?.includes('ignore-duplicates'))return respond({code:'23505',message:'duplicate'},409);if(!rows.has(body.id))rows.set(body.id,{created_at:'2026-10-28T00:00:00Z',...body});if(dropAfterSave){dropAfterSave=false;return route.abort('failed')}const saved=rows.get(body.id);return respond((req.headers().accept||'').includes('object+json')?saved:[saved],201)}
-if(req.method()==='PATCH'){const body=req.postDataJSON();for(const row of found)rows.set(row.id,{...row,...body});if(!found.length)return respond({code:'PGRST116'},406);return respond(rows.get(found[0].id))}
-if(req.method()==='DELETE'){for(const row of found)rows.delete(row.id);return respond(found.map(r=>({id:r.id})))}
+if(req.method()==='POST'){const body=req.postDataJSON();assert.equal(body.user_id,owner);if(rows.has(body.id)&&!req.headers().prefer?.includes('ignore-duplicates'))return respond({code:'23505',message:'duplicate'},409);if(!rows.has(body.id))rows.set(body.id,reviseMockRow({created_at:'2026-10-28T00:00:00Z',...body}));if(dropAfterSave){dropAfterSave=false;return route.abort('failed')}const saved=rows.get(body.id);return respond((req.headers().accept||'').includes('object+json')?saved:[saved],201)}
+if(req.method()==='PATCH'){const body=req.postDataJSON();assert.ok(url.searchParams.get('crm_revision'));for(const row of found)rows.set(row.id,reviseMockRow(row,body));if(!found.length)return respond({code:'PGRST116'},406);if(dropAfterSave){dropAfterSave=false;return route.abort('failed')}return respond(rows.get(found[0].id))}
 }throw Error('Unexpected API request '+url.href)}
 if(url.origin==='https://crm.test'){let name=decodeURIComponent(url.pathname.replace(/^\/MyBusinessCRM\//,''));if(!name||name==='index.html')name='index.html';if(name==='config.js')return route.fulfill({contentType:'text/javascript',body:`window.CRM_CONFIG={supabaseUrl:${JSON.stringify(PROJECT)},supabasePublishableKey:${JSON.stringify(secret?'sb_secret_FORBIDDEN':local?'':'sb_publishable_TESTONLY')}};`});const file=path.join(root,name);if(!file.startsWith(root+path.sep)||!fs.existsSync(file))return route.fulfill({status:404,body:''});return route.fulfill({contentType:name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html; charset=utf-8',body:readAsset(file,'https://crm.test',PROJECT,'/MyBusinessCRM/')})}
 return blockUnexpectedRequest(route)});
@@ -48,10 +56,41 @@ failSave=true;await add(p);await p.waitForFunction(()=>document.getElementById('
 // Simulate a committed INSERT whose response is lost. Retry must retain its UUID.
 dropAfterSave=true;await p.getByRole('button',{name:'Сохранить заказ',exact:true}).click();await p.waitForFunction(()=>document.getElementById('form-error').textContent.includes('Не удалось'));assert.equal(rows.size,2);await p.getByRole('button',{name:'Сохранить заказ',exact:true}).click();await p.locator('#order-dialog').waitFor({state:'hidden'});assert.equal(rows.size,2);
 assert.equal(await p.locator('#import-local').isDisabled(),true);const download=p.waitForEvent('download');await p.locator('#export-local').click();await download;p.once('dialog',d=>d.accept());await p.locator('#import-local').click();await p.waitForFunction(()=>document.getElementById('migration-message').textContent.includes('Перенос завершён'));assert.equal(rows.size,3);const raw=await p.evaluate(()=>localStorage.getItem('MyBusinessCRM.orders.v1'));assert.deepEqual(JSON.parse(raw),[localOrder]);assert.equal(await p.locator('.order-item img').count(),0);p.once('dialog',d=>d.accept());await p.locator('#import-local').click();await p.waitForFunction(()=>document.getElementById('migration-message').textContent.includes('уже перенесено: 1'));assert.equal(rows.size,3);
-// Independent browser/device sees the saved orders after login.
-let second=await setup();await login(second.page);assert.equal(await second.page.locator('#order-list .order-item').count(),3);await second.context.close();
+// Two independent browser sessions edit the same order. No automatic retry can
+// overwrite the winner, and comparison preserves fields entered on this device.
+let second=await setup();await login(second.page);assert.equal(await second.page.locator('#order-list .order-item').count(),3);
+const targetId=[...rows.values()].find(r=>r.status==='В работе').id;
+const card=page=>page.locator(`#order-list [data-order-id="${targetId}"]`);
+const edit=page=>card(page).getByRole('button',{name:'Редактировать',exact:true}).click();
+const submit=page=>page.getByRole('button',{name:'Сохранить заказ',exact:true}).click();
+await edit(p);await edit(second.page);
+await p.locator('[name=comment]').fill('Мой черновик');
+await second.page.locator('[name=comment]').fill('Запись второго устройства');
+await second.page.locator('[name=phone]').fill('12345');
+await submit(second.page);await second.page.locator('#order-dialog').waitFor({state:'hidden'});
+await p.evaluate(()=>window.dispatchEvent(new Event('online')));
+await submit(p);await p.getByText('Заказ изменился на другом устройстве или стал недоступен.',{exact:false}).waitFor();
+assert.equal(await p.locator('[name=comment]').inputValue(),'Мой черновик');
+assert.equal(rows.get(targetId).comment,'Запись второго устройства');
+await p.locator('#review-order-conflict').click();
+await p.getByText(/Актуальные значения ниже/).waitFor();
+assert.match(await p.locator('#form-error').textContent(),/Запись второго устройства/);
+assert.equal(await p.locator('[name=comment]').inputValue(),'Мой черновик');
+assert.equal(await p.locator('[name=phone]').inputValue(),'12345');
+dropAfterSave=true;await submit(p);await p.getByText(/Изменения не подтверждены/).waitFor();
+const confirmedRevision=rows.get(targetId).crm_revision;
+await submit(p);await p.locator('#order-dialog').waitFor({state:'hidden'});
+assert.equal(rows.get(targetId).crm_revision,confirmedRevision);
+assert.equal(rows.get(targetId).comment,'Мой черновик');
+second.page.once('dialog',d=>d.accept());
+await card(second.page).getByRole('button',{name:'Удалить',exact:true}).click();
+await second.page.getByText(/Обновите список и проверьте карточку/).waitFor();
+assert.equal(rows.size,3);
+await second.context.close();
 await p.setViewportSize({width:390,height:844});assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);p.once('dialog',d=>d.dismiss());await p.locator('#order-list .danger').first().click();assert.equal(rows.size,3);p.once('dialog',d=>d.accept());await p.locator('#order-list .danger').first().click();await p.waitForFunction(()=>document.querySelectorAll('#order-list .order-item').length===2);assert.equal(rows.size,2);
-await p.locator('#logout').click();await p.locator('#auth-panel').waitFor({state:'visible'});assert.equal(await p.locator('#order-list .order-item').count(),0);await login(p,'other@example.test');assert.equal(await p.locator('#order-list .order-item').count(),0);assert.deepEqual(t.errors,[]);await t.context.close();
+await p.evaluate(()=>{window.fixtureAuthOrderCounts=[];window.addEventListener('crm-auth',e=>fixtureAuthOrderCounts.push(e.detail.getOrders().length))});
+await p.locator('#logout').click();await p.locator('#auth-panel').waitFor({state:'visible'});assert.equal(await p.locator('#order-list .order-item').count(),0);await login(p,'other@example.test');assert.equal(await p.locator('#order-list .order-item').count(),0);
+assert.deepEqual(await p.evaluate(()=>window.fixtureAuthOrderCounts),[0,0]);assert.deepEqual(t.errors,[]);await t.context.close();
 // Expired stored session is refreshed by the real SDK, without asking for a password.
 t=await setup();await login(t.page);await t.page.evaluate(()=>{const key=Object.keys(localStorage).find(k=>k.startsWith('MyBusinessCRM.auth.'));const s=JSON.parse(localStorage.getItem(key));s.expires_at=1;localStorage.setItem(key,JSON.stringify(s))});await t.page.reload();await t.page.locator('#account-panel').waitFor({state:'visible'});assert.ok(refreshes>0);await t.context.close();
 // Without configuration the previous browser-only workflow still works.
@@ -71,5 +110,15 @@ t=await setup();await login(t.page,'other@example.test');
 assert.equal(await t.page.locator('#order-list .order-item').count(),1001);
 assert.match(await t.page.locator('#orders-count').textContent(),/1001 из 1001/);
 await t.context.close();
+legacyRevision=true;
+t=await setup();await login(t.page,'other@example.test');
+await t.page.getByRole('button',{name:'Редактировать',exact:true}).first().click();
+await t.page.locator('[name=comment]').fill('Проверка старой схемы');
+const writes=requests.filter(r=>r.method==='PATCH').length;
+await submit(t.page);await t.page.getByText(/требуется обновление схемы Supabase/).waitFor();
+assert.equal(requests.filter(r=>r.method==='PATCH').length,writes);
+assert.equal(await t.page.locator('[name=comment]').inputValue(),'Проверка старой схемы');
+await t.context.close();
+console.log('PASS order revisions: two-device conflict, draft comparison, stale deletion, lost update confirmation and legacy read compatibility.');
 console.log('PASS: real SDK mocked HTTP — login errors, Auth/session restore+refresh, cloud CRUD, RLS error, failed/lost response retries, profit, filters, mobile, two devices, account isolation, backup+idempotent migration, unchanged local source, local fallback, secret-key rejection.');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

@@ -124,7 +124,7 @@ nav button:not(.active):hover{background:var(--nav-current);color:var(--nav-on)}
 <label class="order-field">Базовые расходы, ₽ *<input name="expenses" type="number" min="0" max="1000000000000" step="0.01" inputmode="decimal" value="0" required></label>
 <div class="profit-preview full-width">Расчётная прибыль: <output id="profit-preview" for="order-form">0 ₽</output></div><p id="order-cost-state" class="eq-hint full-width" role="status" hidden></p><p class="eq-hint full-width">Фактические часы, другие машины и подрядчиков добавляют в карточке сохранённого заказа в «Техника и подрядчики». Если расходы на подрядчика уже внесены в базовые расходы, отметь их там как «Уже включён».</p>
 <label class="order-field full-width">Комментарий<textarea name="comment" rows="3" maxlength="5000"></textarea></label>
-</div><p style="font-size:12px;margin-top:14px">* Обязательные поля</p><p id="form-error" class="order-error" role="alert"></p><div class="form-actions"><button type="button" class="secondary" id="cancel-order">Отмена</button><button type="submit" class="primary">Сохранить заказ</button></div></form></dialog>
+</div><p style="font-size:12px;margin-top:14px">* Обязательные поля</p><p id="form-error" class="order-error" role="alert"></p><div class="form-actions"><button type="button" class="secondary" id="review-order-conflict" hidden>Сверить с актуальным заказом</button><button type="button" class="secondary" id="cancel-order">Отмена</button><button type="submit" class="primary">Сохранить заказ</button></div></form></dialog>
 <section id="equipment-view" class="view" hidden aria-labelledby="equipment-title">
 <div class="intro"><div><h1 id="equipment-title" tabindex="-1">Техника</h1><p>Автопарк, обслуживание и расходы по каждой машине.</p></div><button class="primary" id="eq-add">＋ Добавить технику</button></div>
 <p id="eq-access" class="storage-note"></p><div class="eq-actions"><button id="eq-login" class="secondary">Перейти ко входу</button><button id="eq-refresh" class="secondary">Обновить</button></div>
@@ -233,6 +233,7 @@ function render(){const key=location.hash.slice(1);const data=sections[key];docu
 <script src="./environment.js"></script>
 <script src="./vendor/supabase.js"></script>
 <script src="./schedule-core.js"></script>
+<script src="./finance-core.js"></script>
 <script src="./cloud.js"></script>
 <script src="./order-card-core.js"></script>
 <script src="./orders.js"></script>
@@ -241,7 +242,6 @@ function render(){const key=location.hash.slice(1);const data=sections[key];docu
 <script src="./participation-core.js"></script>
 <script src="./order-participation.js"></script>
 <script src="./equipment-usage.js"></script>
-<script src="./finance-core.js"></script>
 <script src="./finance.js"></script>
 <script src="./payments-core.js"></script>
 <script src="./payments.js"></script>

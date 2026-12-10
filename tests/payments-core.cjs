@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-require('../finance-core.js');require('../payments-core.js');
+require('../schedule-core.js');require('../finance-core.js');require('../payments-core.js');
 const {summarize}=CRMPaymentsCore;
 const o=(id,status,amount)=>({id,status,amount});
 const e=(id,order_id,kind,amount,paid_on)=>({id,order_id,kind,amount,paid_on});
@@ -9,6 +9,8 @@ const entries=[
  e('4','b','receipt',100,'2026-12-02'),e('5','c','receipt',300,'2026-12-02'),e('6','d','receipt',11,'2026-12-31')
 ];
 const s=summarize(orders,entries,{from:'2026-12-01',to:'2026-12-31'});
+assert.throws(()=>summarize(orders,entries,{from:'2026-02-29'}),/payment-invalid-period/);
+assert.throws(()=>summarize(orders,[{...entries[0],paid_on:'2026-04-31'}]),/payment-invalid-row/);
 assert.deepEqual(s.period,{received:241100n,refunded:5000n,net:236100n});
 assert.equal(s.byOrder.get('a').remaining,505001n);
 assert.equal(s.byOrder.get('a').status,'Частично оплачен');

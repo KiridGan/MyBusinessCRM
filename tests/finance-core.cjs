@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+require('../schedule-core.js');
 require('../finance-core.js');
 const {cents,summarize} = globalThis.CRMFinanceCore;
 const order = (id,order_date,status,amount,expenses) => ({id,client_name:id,order_date,status,amount,expenses});
@@ -31,5 +32,7 @@ assert.equal(cents('-1.005'),-101n);
 assert.equal(cents('1000000000000.01'),100000000000001n);
 assert.throws(()=>cents('NaN'),/invalid-amount/);
 assert.throws(()=>summarize(fixture,{from:'2027-01-01',to:'2026-12-01'}),/invalid-period/);
+assert.throws(()=>summarize(fixture,{from:'2026-02-29'}),/invalid-period/);
+assert.doesNotThrow(()=>summarize(fixture,{from:'2028-02-29'}));
 assert.throws(()=>summarize({...fixture,orders:[fixture.orders[0],fixture.orders[0]]}),/duplicate-row/);
 console.log('PASS finance: exact kopecks, completed revenue, real costs incl. cancelled, no duplicate costs, bounded dates, unassigned, reconciliation and invalid inputs.');

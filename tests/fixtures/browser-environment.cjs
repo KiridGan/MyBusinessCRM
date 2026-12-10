@@ -22,6 +22,17 @@ function mockPage(rows, url) {
   return rows.slice(offset, offset + limit);
 }
 
+// PostgreSQL gives pre-existing rows a default and assigns a new UUID on write.
+function mockRevisionMatches(row, url) {
+  row.crm_revision ??= '00000000-0000-0000-0000-000000000000';
+  const expected = url.searchParams.get('crm_revision');
+  return !expected || expected === 'eq.' + row.crm_revision;
+}
+
+function reviseMockRow(row, changes = {}) {
+  return {...row, ...changes, crm_revision: randomUUID()};
+}
+
 async function blockUnexpectedRequest(route) {
   const {origin} = new URL(route.request().url());
   await route.abort('blockedbyclient');
@@ -51,4 +62,7 @@ function readAsset(file, origin, apiOrigin, path = '/') {
   );
 }
 
-module.exports = {launchMockBrowser, readAsset, mockAccessToken, mockRefreshToken, mockPassword, mockPage, blockUnexpectedRequest};
+module.exports = {
+  launchMockBrowser, readAsset, mockAccessToken, mockRefreshToken, mockPassword, mockPage,
+  blockUnexpectedRequest, mockRevisionMatches, reviseMockRow
+};

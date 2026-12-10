@@ -17,7 +17,7 @@ const header=(f,n)=>({text:'update orders set expenses=$1 where id=$2',values:[n
 async function invariant(f){const r=(await admin.query(`select o.expenses::text budget,b.budget::text mirror,b.allocated::text allocated,((select coalesce(sum(e.amount),0) from equipment_expenses e where e.order_id=o.id and e.accounting_mode='in_order')+(select coalesce(sum(c.amount),0) from order_contractors c where c.order_id=o.id and c.accounting_mode='in_order'))::text actual from orders o left join crm_equipment_private.order_budgets b on b.order_id=o.id where o.id=$1`,[f.order])).rows[0];assert.ok(Number(r.actual)<=Number(r.budget));if(r.allocated!==null){assert.equal(Number(r.allocated),Number(r.actual));assert.equal(Number(r.mirror),Number(r.budget))}return r}
 async function lockWait(pending){const deadline=Date.now()+5000;while(Date.now()<deadline){const r=await admin.query('select wait_event_type from pg_stat_activity where pid=$1',[pid]);if(r.rows[0]?.wait_event_type==='Lock')return;if(pending.done)throw Error('Follower did not wait on the serialization lock: '+pending.result?.error?.code);await new Promise(r=>setTimeout(r,10))}throw Error('No lock wait observed')}
 let cases=0;
-async function race(level,first,second,expected,{rollback=false}={}){await x.query('begin isolation level '+level);await y.query('begin isolation level '+level);await y.query('select count(*) from orders');await x.query(first);const state={done:false};const result=y.query(second).then(data=>({data}),error=>({error})).then(r=>{state.done=true;state.result=r;return r});await lockWait(state);await x.query(rollback?'rollback':'commit');const r=await result;if(expected==='ok'){assert.ok(!r.error,r.error?.message);await y.query('commit')}else{assert.ok(r.error,'Race incorrectly committed both writes');assert.equal(r.error.code,expected);await y.query('rollback')}cases++}
+async function race(level,first,second,expected,{rollback=false}={}){await x.query('begin isolation level '+level);await y.query('begin isolation level '+level);await y.query('select count(*) from orders');await x.query(first);const state={done:false};const result=y.query(second).then(data=>({data}),error=>({error})).then(r=>{state.done=true;state.result=r;return r});await lockWait(state);await x.query(rollback?'rollback':'commit');const r=await result;if(expected==='ok'||expected==='stale'){assert.ok(!r.error,r.error?.message);if(expected==='stale')assert.equal(r.data.rowCount,0);await y.query('commit')}else{assert.ok(r.error,'Race incorrectly committed both writes');assert.equal(r.error.code,expected);await y.query('rollback')}cases++}
 for(const level of ['read committed','repeatable read','serializable']){
 let f=await fixture();await race(level,expense(f,80),header(f,50),level==='read committed'?'23514':'40001');assert.equal(Number((await invariant(f)).actual),80);
 f=await fixture();await race(level,header(f,50),expense(f,80,f.m2),level==='read committed'?'23514':'40001');assert.equal(Number((await invariant(f)).actual),0);
@@ -47,5 +47,34 @@ const decimal=(await x.query({text:"insert into order_contractors(user_id,order_
 const cannotDelete=await x.query('delete from equipment where id=$1',[f.m1]).then(()=>null,e=>e);assert.equal(cannotDelete?.code,'42501');
 // No ordinary API role can forge/reset the counter or call trigger functions directly.
 for(const q of ["truncate public.equipment","select * from crm_equipment_private.order_budgets","update crm_equipment_private.order_budgets set allocated=0","select public.crm_equipment_check_expense()"]){const e=await x.query(q).then(()=>null,e=>e);assert.equal(e?.code,'42501')}
+for(const file of ['20261102_equipment_usage.sql','20261210090000_edit_revisions.sql','20261210120000_crm_data_integrity.sql']){
+  await admin.query(await fs.readFile(path.join(__dirname,'../supabase/migrations',file),'utf8'));
+}
+const orderRevision=async id=>(await admin.query('select crm_revision from orders where id=$1',[id])).rows[0].crm_revision;
+f=await fixture();
+let expected=await orderRevision(f.order);
+const edit=(comment,revision)=>({
+  text:'update orders set comment=$1 where id=$2 and crm_revision=$3 returning crm_revision',
+  values:[comment,f.order,revision]
+});
+await race('read committed',edit('Сохранённая версия',expected),edit('Устаревший черновик',expected),'stale');
+assert.equal((await admin.query('select comment from orders where id=$1',[f.order])).rows[0].comment,'Сохранённая версия');
+expected=await orderRevision(f.order);
+await race('read committed',edit('Отменённая транзакция',expected),edit('Повтор после отката',expected),'ok',{rollback:true});
+assert.equal((await admin.query('select comment from orders where id=$1',[f.order])).rows[0].comment,'Повтор после отката');
+
+expected=await orderRevision(f.order);
+await race('read committed',
+  {text:'update equipment_order_links set work_hours=7 where order_id=$1 and equipment_id=$2',values:[f.order,f.m1]},
+  {text:'select crm_delete_order_at_revision($1,$2)',values:[f.order,expected]},'P0001');
+assert.equal((await admin.query('select work_hours::int as hours from equipment_order_links where order_id=$1 and equipment_id=$2',[f.order,f.m1])).rows[0].hours,7);
+await x.query('select crm_delete_order_at_revision($1,$2)',[f.order,await orderRevision(f.order)]);
+assert.equal((await admin.query('select count(*)::int as n from equipment_order_links where order_id=$1',[f.order])).rows[0].n,0);
+
+const parked=await fixture(),target=await fixture();
+await race('read committed',
+  {text:'update equipment set archived_at=now() where id=$1',values:[parked.m1]},
+  {text:'insert into equipment_order_links(order_id,equipment_id,user_id) values($1,$2,$3)',values:[target.order,parked.m1,A]},'23514');
+console.log('PASS native revisions: two concurrent editors, writer rollback, stale deletion after link change, and archive versus new assignment.');
 const version=(await admin.query('show server_version')).rows[0].server_version;console.log(`PASS native PostgreSQL ${version}: ${cases} two-connection races/move scenarios, RC/RR/SERIALIZABLE, both operation orders, budget increases/decreases, two machines, rollback/delete, stale first-ledger snapshot, private-ledger protection; committed SUM(in_order) never exceeds orders.expenses.`);
 }finally{await Promise.all(clients.map(c=>c.end().catch(()=>{})));if(admin)await admin.end().catch(()=>{});if(started)await server.stop();await fs.rm(dir,{recursive:true,force:true})}})().catch(e=>{console.error(e);process.exitCode=1});
