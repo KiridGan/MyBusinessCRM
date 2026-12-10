@@ -20,14 +20,14 @@
     const n=document.createElement(tag); if(text!==undefined)n.textContent=text; if(cls)n.className=cls; return n;
   }
   function date(d) {return d.split('-').reverse().join('.');}
-  function today() {const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
+  const today = CRMScheduleCore.day;
   function orders() {return runtime?.getOrders?.() || [];}
   function inFinance(){return location.hash==='#finance';}
   function paymentOrders(){return inFinance()?cashOrders:orders();}
   function orderName(o){return o.client_name||o.client||'Без имени';}
   function orderDay(o){
     const d=o.order_date||o.date;
-    return /^\d{4}-\d{2}-\d{2}$/.test(d||'')?date(d):'Дата не указана';
+    return CRMScheduleCore.validDate(d)?date(d):'Дата не указана';
   }
   function owner() {return runtime?.store?.mode==='cloud'?runtime.user?.id:null;}
   function relevant(){return ['#orders','#finance'].includes(location.hash);}
@@ -346,6 +346,9 @@
   document.querySelectorAll('[data-finance-period]').forEach(x=>x.addEventListener('click',displayCash));
   window.addEventListener('crm-auth',e=>{runtime=e.detail;reset();refresh();});
   window.addEventListener('crm-orders-rendered',()=>{if(location.hash==='#orders'){displayCards();displayOrder();}});
+  window.addEventListener('crm-orders-changed',()=>{
+    if(location.hash==='#orders'&&!dialog.open)refresh();
+  });
   window.addEventListener('hashchange',()=>{reset();refresh();});
   refresh();
 })();

@@ -1,12 +1,11 @@
 // Test the published entry point with the real vendored SDK and a synthetic, isolated backend.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {chromium}=require('playwright');
+const {launchMockBrowser,readAsset,mockAccessToken:jwt,mockPassword,mockRefreshToken,mockPage,blockUnexpectedRequest}=require('./fixtures/browser-environment.cjs');
 const root=path.resolve(__dirname,'..'),origin='https://crm.test',api='https://financefixtures.supabase.co';
 const A='11111111-1111-4111-a111-111111111111',B='22222222-2222-4222-a222-222222222222';
 const id=n=>`77777777-7777-4777-a777-${String(n).padStart(12,'0')}`;
 const user=(id)=>({id,aud:'authenticated',role:'authenticated',email:id===A?'owner@example.test':'other@example.test',app_metadata:{},user_metadata:{}});
-const jwt=id=>[Buffer.from('{"alg":"HS256","typ":"JWT"}').toString('base64url'),Buffer.from(JSON.stringify({sub:id,role:'authenticated',exp:Math.floor(Date.now()/1000)+3600})).toString('base64url'),'fixture'].join('.');
-const session=id=>({access_token:jwt(id),refresh_token:'fixture-refresh-'+id,expires_in:3600,token_type:'bearer',user:user(id)});
+const session=id=>({access_token:jwt(id),refresh_token:mockRefreshToken(id),expires_in:3600,token_type:'bearer',user:user(id)});
 const stamp='2026-12-01T12:00:00.000Z';
 const order=(n,owner,client_name,order_date,status,amount,expenses)=>({id:id(n),user_id:owner,created_at:stamp,client_name,order_date,status,amount,expenses,phone:'private fixture phone',address:'private fixture address'});
 const rows={
@@ -19,9 +18,9 @@ const rows={
 };
 const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
 (async()=>{
- const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
+ const browser=await launchMockBrowser();
  try{
-  const c=await browser.newContext({viewport:{width:390,height:844}});
+  const c=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}});
   const p=await c.newPage(), requests=[], errors=[]; let failJournal=false;
   p.on('pageerror',err=>errors.push(err.message));
   await c.route('**/*',route=>{
@@ -43,17 +42,18 @@ if(u.pathname==='/rest/v1/crm_order_payments')return respond({code:'PGRST205',me
     if(failJournal&&u.pathname.endsWith('/equipment_expenses'))return respond({code:'503',message:'fixture unavailable'},503);
     assert.equal(u.searchParams.get('user_id'),'eq.'+owner);
     const cols=u.searchParams.get('select');
-    return respond(list.filter(x=>x.user_id===owner).map(row=>cols==='*'?row:Object.fromEntries(cols.split(',').map(col=>[col,row[col]]))));
+    return respond(mockPage(list.filter(x=>x.user_id===owner),u).map(row=>cols==='*'?row:Object.fromEntries(cols.split(',').map(col=>[col,row[col]]))));
    }
-   if(u.origin!==origin)throw Error('Unexpected network request: '+u.origin);
+   if(u.origin!==origin)return blockUnexpectedRequest(route);
    let file=decodeURIComponent(u.pathname.slice(1))||'index.html';
    if(file==='config.js')return route.fulfill({contentType:'text/javascript',body:`window.CRM_CONFIG={supabaseUrl:${JSON.stringify(api)},supabasePublishableKey:'sb_publishable_FIXTURE'};`});
    file=path.resolve(root,file); if(!file.startsWith(root+path.sep)||!fs.existsSync(file))return route.fulfill({status:404,body:''});
+   if(file.endsWith('/index.html'))return route.fulfill({contentType:'text/html; charset=utf-8',body:readAsset(file,origin,api)});
    return route.fulfill({path:file});
   });
   async function login(email){
    await p.locator('#login-email').fill(email);
-   await p.locator('#login-password').fill('synthetic-fixture-not-a-password');
+   await p.locator('#login-password').fill(mockPassword);
    await p.getByRole('button',{name:'Войти',exact:true}).click();
    await p.locator('#account-panel').waitFor({state:'visible'});
    await p.waitForFunction(()=>document.getElementById('sync-state').textContent.startsWith('Обновлено'));

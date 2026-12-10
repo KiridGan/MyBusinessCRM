@@ -1,7 +1,7 @@
 /* Business-result summary. Amounts are accounted for in integer kopecks, not cash receipts. */
 (() => {
   'use strict';
-  const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+  const dated = value => CRMScheduleCore.validDate(value);
   function cents(input) {
     if (input === null || input === undefined || input === '') return 0n;
     let str = String(input).trim();
@@ -32,10 +32,9 @@
     return map;
   }
   function summarize({orders, equipment, links, contractors, expenses}, {from = '', to = ''} = {}) {
-    if ((from && !datePattern.test(from)) || (to && !datePattern.test(to)) || (from && to && from > to)) {
+    if ((from && !dated(from)) || (to && !dated(to)) || (from && to && from > to)) {
       throw Error('finance-invalid-period');
     }
-    const dated = d => typeof d === 'string' && datePattern.test(d);
     const inside = d => dated(d) && (!from || d >= from) && (!to || d <= to);
     const orderIndex = byId(orders), machineNames = byId(equipment), byMachine = new Map();
     const contractorsByOrder = new Map(), linksByOrder = new Map();
@@ -85,5 +84,5 @@
       a.id === null ? 1 : b.id === null ? -1 : a.name.localeCompare(b.name, 'ru'));
     return {totals:finish(totals), orderRows:orderRows.sort(recentFirst), journalRows:journalRows.sort(recentFirst), machineRows, completed, undated};
   }
-  globalThis.CRMFinanceCore = {cents, summarize};
+  globalThis.CRMFinanceCore = {cents, split, summarize};
 })();
