@@ -57,11 +57,28 @@ with expected(schema_name, table_name) as (
 ), rpc as (
   select * from functions where schema_name = 'public' and proname in (
     'crm_create_order_for_machine', 'crm_delete_order_with_meter', 'crm_delete_order_at_revision',
-    'crm_meter_snapshot', 'crm_meter_confirm', 'crm_record_order_payment', 'crm_void_order_payment')
+    'crm_meter_snapshot', 'crm_meter_confirm', 'crm_record_order_payment', 'crm_void_order_payment',
+    'crm_finance_snapshot')
 )
 select jsonb_build_object(
   'postgres_version', current_setting('server_version'),
   'timezone', current_setting('TimeZone'),
+  'read_only', current_setting('transaction_read_only'),
+  'meter_sequence', (select jsonb_object_agg(rolname,jsonb_build_object(
+    'select',has_sequence_privilege(oid,to_regclass('public.equipment_meter_events_sequence_seq'),'SELECT'),
+    'usage',has_sequence_privilege(oid,to_regclass('public.equipment_meter_events_sequence_seq'),'USAGE'),
+    'update',has_sequence_privilege(oid,to_regclass('public.equipment_meter_events_sequence_seq'),'UPDATE')
+  )) from client_roles),
+  'creator_defaults', (select coalesce(jsonb_agg(jsonb_build_object(
+    'scope',coalesce(n.nspname::text,'global'),'kind',d.defaclobjtype,
+    'role',coalesce(r.rolname::text,'PUBLIC'),'privilege',a.privilege_type
+  )), '[]'::jsonb) from pg_default_acl d
+    cross join lateral aclexplode(d.defaclacl) a
+    left join pg_namespace n on n.oid=d.defaclnamespace
+    left join client_roles r on r.oid=a.grantee
+    where (n.nspname='public' or d.defaclnamespace=0)
+      and (a.grantee=0 or r.oid is not null)
+      and d.defaclrole=(select relowner from pg_class where oid=to_regclass('public.orders'))),
   'migration_history_present', to_regclass('supabase_migrations.schema_migrations') is not null,
   'client_roles', (select jsonb_agg(to_jsonb(client_roles) - 'oid' order by rolname) from client_roles),
   'schema_privileges', (select coalesce(jsonb_object_agg(n.nspname, (
@@ -141,6 +158,8 @@ select jsonb_build_object(
           'delete', has_table_privilege(roles.oid, r.oid, 'DELETE'),
           'references', has_table_privilege(roles.oid, r.oid, 'REFERENCES'),
           'trigger', has_table_privilege(roles.oid, r.oid, 'TRIGGER'),
+          'maintain', case when current_setting('server_version_num')::int>=170000
+            then has_table_privilege(roles.oid,r.oid,'MAINTAIN') else false end,
           'truncate', has_table_privilege(roles.oid, r.oid, 'TRUNCATE')
         )), '{}'::jsonb)
         from client_roles roles

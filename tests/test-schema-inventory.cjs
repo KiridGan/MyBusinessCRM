@@ -6,21 +6,11 @@ const {PGlite} = require('@electric-sql/pglite');
 
 const root = path.resolve(__dirname, '..');
 const migrationDir = path.join(root, 'supabase', 'migrations');
-// Existing filenames are historical. The journal must exist before its correction.
-const files = [
-  '20261028_equipment.sql',
-  '20261031_fleet_participation.sql',
-  '20261102_equipment_usage.sql',
-  '20261203_order_payments.sql',
-  '20261203_payment_voids.sql',
-  '20261204_equipment_agenda.sql',
-  '20261210090000_edit_revisions.sql',
-  '20261210120000_crm_data_integrity.sql',
-];
+const {files,history,upgrade,compile}=require('../scripts/schema-plan.cjs');
 const read = file => fs.readFile(file, 'utf8');
 const migration = file => read(path.join(migrationDir, file));
 
-async function createBase(db) {
+async function createBase(db,fixture=true) {
   await db.exec(`create role anon;
     create role authenticated;
     create schema auth;
@@ -31,7 +21,7 @@ async function createBase(db) {
     grant usage on schema auth to anon, authenticated;
     alter default privileges grant all on tables to anon, authenticated;
     alter default privileges grant execute on functions to anon, authenticated;`);
-  await db.exec(await read(path.join(__dirname, 'fixtures', 'orders-reference.sql')));
+  if(fixture)await db.exec(await read(path.join(__dirname, 'fixtures', 'orders-reference.sql')));
 }
 
 async function inventory(db) {
@@ -48,9 +38,20 @@ test('полная цепочка устанавливается на чисто
   assert.equal(empty.tables.length, 13);
   assert.ok(empty.tables.every(table => !table.present));
   assert.deepEqual(empty.rpc, []);
-  await createBase(db);
-  for (const file of files) await db.exec(await migration(file));
-  assert.ok((await inventory(db)).tables.every(table => table.present));
+  await createBase(db,false);
+  await db.exec(compile('fresh'));
+  const installed=await inventory(db);
+  assert.equal(installed.read_only,'on');
+  assert.ok(installed.tables.every(table=>table.present&&table.rls_enabled));
+  assert.equal(installed.rpc.find(f=>f.proname==='crm_finance_snapshot').security_definer,false);
+  assert.deepEqual(installed.rpc.find(f=>f.proname==='crm_delete_order_with_meter').execute,{anon:false,authenticated:false});
+  for(const role of ['anon','authenticated']){
+    assert.ok(Object.values(installed.meter_sequence[role]).every(v=>v===false));
+    for(const t of installed.tables){
+      for(const field of ['maintain','truncate','references','trigger'])assert.equal(t.client_privileges[role][field],false);
+      if(role==='anon')assert.equal(t.client_privileges.anon.select,false);
+    }
+  }
   await db.exec(`create view public.extra_orders with (security_invoker=true) as select id from public.orders;
     revoke all on public.extra_orders from public,anon,authenticated;
     grant select on public.extra_orders to authenticated;`);
@@ -68,7 +69,7 @@ test('обновление синтетической CRM сохраняет з�
   const db = new PGlite();
   t.after(() => db.close());
   await createBase(db);
-  for (const file of files.slice(0, -2)) await db.exec(await migration(file));
+  for (const file of history) await db.exec(await migration(file));
   const owner = '11111111-1111-4111-a111-111111111111';
   const other = '22222222-2222-4222-a222-222222222222';
   const order = '33333333-3333-4333-a333-333333333333';
@@ -87,12 +88,12 @@ test('обновление синтетической CRM сохраняет з�
     (select jsonb_agg(to_jsonb(e)-'crm_revision') from equipment_expenses e) as expenses,
     (select jsonb_agg(to_jsonb(c)-'crm_revision') from order_contractors c) as contractors`)).rows[0];
   const before = await preserved();
-  await db.exec(await migration(files.at(-2)));
+  await db.exec(await migration(upgrade[0]));
   assert.deepEqual(await preserved(),before);
   const revision = async id => (await db.query('select crm_revision from orders where id=$1',[id])).rows[0].crm_revision;
 
   await db.query("update equipment set purchase_cost='NaN' where id=$1",[machine]);
-  const checks = await migration(files.at(-1));
+  const checks = await migration(upgrade[1]);
   await assert.rejects(db.exec(checks),{code:'23514'});
   await db.exec('rollback');
   assert.equal((await db.query("select count(*)::int as n from pg_constraint where conname='orders_finite_amounts'")).rows[0].n,0);
