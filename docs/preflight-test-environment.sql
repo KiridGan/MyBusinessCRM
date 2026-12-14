@@ -18,9 +18,20 @@ with expected(schema_name, table_name) as (
     ('crm_equipment_private', 'order_budgets'),
     ('crm_meter_private', 'guards'),
     ('crm_payments_private', 'order_balance')
+), targets as (
+  select * from expected
+  union
+  select n.nspname::text, c.relname::text
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname in (select schema_name from expected)
+    and c.relkind in ('r', 'p', 'v', 'm', 'f')
+    and not exists (select 1 from pg_depend d
+      where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e')
 ), relations as (
-  select e.*, c.oid, c.relkind, c.relowner, c.relrowsecurity, c.relforcerowsecurity
-  from expected e
+  select e.*, c.oid, c.relkind, c.relowner, c.relrowsecurity, c.relforcerowsecurity,
+    exists (select 1 from expected x where (x.schema_name, x.table_name) = (e.schema_name, e.table_name)) as expected,
+    (select option_value from pg_options_to_table(c.reloptions) where option_name = 'security_invoker') as view_invoker
+  from targets e
   left join pg_namespace n on n.nspname = e.schema_name
   left join pg_class c on c.relnamespace = n.oid and c.relname = e.table_name
 ), client_roles as (
@@ -53,6 +64,12 @@ select jsonb_build_object(
   'timezone', current_setting('TimeZone'),
   'migration_history_present', to_regclass('supabase_migrations.schema_migrations') is not null,
   'client_roles', (select jsonb_agg(to_jsonb(client_roles) - 'oid' order by rolname) from client_roles),
+  'schema_privileges', (select coalesce(jsonb_object_agg(n.nspname, (
+      select jsonb_object_agg(rolname, jsonb_build_object(
+        'usage', has_schema_privilege(client_roles.oid, n.oid, 'USAGE'),
+        'create', has_schema_privilege(client_roles.oid, n.oid, 'CREATE')
+      )) from client_roles
+    )), '{}'::jsonb) from pg_namespace n where n.nspname in (select schema_name from expected)),
   'schema_objects', (select coalesce(jsonb_agg(jsonb_build_object(
     'name', n.nspname || '.' || c.relname, 'kind', c.relkind
   ) order by n.nspname, c.relname), '[]'::jsonb)
@@ -63,7 +80,9 @@ select jsonb_build_object(
     select jsonb_agg(jsonb_build_object(
       'table', schema_name || '.' || table_name,
       'present', oid is not null,
+      'expected', expected,
       'kind', relkind,
+      'view_security_invoker', case when relkind = 'v' then coalesce(view_invoker::boolean, false) end,
       'owner', pg_get_userbyid(relowner),
       'rls_enabled', relrowsecurity,
       'rls_forced', relforcerowsecurity,

@@ -51,6 +51,16 @@ test('полная цепочка устанавливается на чисто
   await createBase(db);
   for (const file of files) await db.exec(await migration(file));
   assert.ok((await inventory(db)).tables.every(table => table.present));
+  await db.exec(`create view public.extra_orders with (security_invoker=true) as select id from public.orders;
+    revoke all on public.extra_orders from public,anon,authenticated;
+    grant select on public.extra_orders to authenticated;`);
+  const withView=await inventory(db);
+  const view=withView.tables.find(t=>t.table==='public.extra_orders');
+  assert.equal(view.expected,false);
+  assert.equal(view.view_security_invoker,true);
+  assert.equal(view.client_privileges.authenticated.select,true);
+  assert.equal(view.client_privileges.anon.select,false);
+  assert.equal(withView.schema_privileges.public.authenticated.create,false);
   assert.equal((await db.query('select count(*)::int as n from public.orders')).rows[0].n,0);
 });
 
@@ -99,7 +109,17 @@ test('обновление синтетической CRM сохраняет з�
   assert.ok(table('public.equipment_order_links').indexes.some(index => index.valid && index.definition.includes('order_id, equipment_id')));
   assert.ok(table('public.orders').triggers.some(trigger => trigger.definition.includes('crm_stamp_revision')));
   assert.ok(table('public.orders').policies.some(policy => policy.cmd === 'UPDATE' && policy.with_check));
-  assert.equal(table('public.equipment').client_privileges.authenticated.truncate, false);
+  for(const relation of full.tables){
+    assert.equal(relation.expected,true,relation.table);
+    if(relation.table.startsWith('public.'))assert.equal(relation.rls_enabled,true,relation.table);
+    for(const role of ['anon','authenticated']){
+      const rights=relation.client_privileges[role];
+      if(!relation.table.startsWith('public.'))assert.equal(rights.schema_usage,false,relation.table);
+      for(const privilege of ['truncate','trigger','references']){
+        assert.equal(rights[privilege],false,role+' '+relation.table+' '+privilege);
+      }
+    }
+  }
   assert.equal(table('crm_meter_private.guards').client_privileges.authenticated.schema_usage, false);
   assert.equal(table('public.crm_order_payments').client_privileges.authenticated.insert, false);
   assert.ok(table('public.equipment_order_links').triggers.length > 0);

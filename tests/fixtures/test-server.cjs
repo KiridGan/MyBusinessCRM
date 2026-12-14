@@ -20,7 +20,14 @@ async function startTestServer(t, content = profile) {
   await once(server, 'listening');
   t.after(() => new Promise(resolve => server.close(resolve)));
   const {port} = server.address();
-  return {port, origin: `http://localhost:${port}`, page: `http://localhost:${port}${scope}`};
+  function publishWorkerUpdate() {
+    server.prependListener('request', (request, response) => {
+      if (request.url !== scope + 'service-worker.js') return;
+      const end = response.end.bind(response);
+      response.end = body => end(body + '\n// synthetic worker update\n');
+    });
+  }
+  return {port, origin: `http://localhost:${port}`, page: `http://localhost:${port}${scope}`, publishWorkerUpdate};
 }
 
 module.exports = {profile, apiOrigin, scope, startTestServer};

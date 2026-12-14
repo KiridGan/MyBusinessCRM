@@ -104,16 +104,46 @@ test('в тестовой CRM сессия и запросы остаются в
   assert.deepEqual(forbidden, []);
 });
 
-test('тестовый service worker имеет отдельную область, не кеширует данные и показывает маркировку офлайн', async t => {
+test('обновление service worker сохраняет открытый черновик, не кеширует данные и показывает маркировку офлайн', async t => {
   const stage = await startTestServer(t);
   const browser = await launchMockBrowser();
   t.after(() => browser.close());
-  const context = await browser.newContext();
+  const context = await browser.newContext({viewport:{width:360,height:740}});
+  await context.route('https://**/*',route=>{
+    const url=new URL(route.request().url());
+    if(url.origin!==apiOrigin)return route.abort();
+    const headers={'access-control-allow-origin':stage.origin,'access-control-allow-headers':'*','access-control-allow-methods':'GET, POST, OPTIONS'};
+    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+    const json=url.pathname==='/auth/v1/token'?session:url.pathname==='/auth/v1/user'?user:[];
+    return route.fulfill({headers,json});
+  });
   const page = await context.newPage();
-  await page.goto(stage.page);
+  await page.goto(stage.page+'#orders');
+  await page.locator('#login-email').fill(user.email);
+  await page.locator('#login-password').fill(mockPassword);
+  await page.getByRole('button',{name:'Войти',exact:true}).click();
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   const registrations = await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map(reg => reg.scope));
   assert.deepEqual(registrations, [stage.page]);
+  await page.locator('#add-order').click();
+  const client=page.locator('#order-form [name=client]');
+  await client.fill('Незавершённый заказ');
+  await page.locator('#order-form [name=cost]').fill('123.45');
+  stage.publishWorkerUpdate();
+  await page.evaluate(async ()=>{
+    const registration=await navigator.serviceWorker.ready;
+    const changed=new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('controllerchange timeout')),15000);
+      navigator.serviceWorker.addEventListener('controllerchange',()=>{clearTimeout(timer);resolve()},{once:true});
+    });
+    await registration.update();
+    await changed;
+  });
+  assert.equal(await client.isVisible(),true);
+  assert.equal(await client.inputValue(),'Незавершённый заказ');
+  assert.equal(await page.locator('#order-form [name=cost]').inputValue(),'123.45');
+  assert.equal(await page.locator('#order-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+  await page.keyboard.press('Escape');
   assert.deepEqual(await page.evaluate(() => caches.keys()), []);
   await context.setOffline(true);
   await page.reload({waitUntil: 'domcontentloaded'});
