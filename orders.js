@@ -15,6 +15,44 @@ function error(text){$('storage-error').hidden=false;$('storage-error').textCont
 function canUse(){return store.mode==='local'||(cloud&&!!user)}
 function controls(){const blocked=!canUse()||busy;for(const el of [$('add-order'),...document.querySelectorAll('#orders-view .order-actions button')])el.disabled=blocked;for(const el of form.querySelectorAll('button,input,select,textarea'))el.disabled=busy;$('reload-orders').disabled=busy||loading;$('logout').disabled=busy;$('login-form').querySelector('button').disabled=busy;$('auth-panel').hidden=!cloud||!!user;$('account-panel').hidden=!cloud||!user;$('account-email').textContent=user?.email||'';$('migration-panel').hidden=!store.importAllowed||!user;migrationInfo();}
 function readLocal(){const raw=localStorage.getItem(store.ordersKey);const result=raw===null?[]:JSON.parse(raw);if(!Array.isArray(result)||!result.every(api.valid)||new Set(result.map(o=>o.id)).size!==result.length)throw Error('local-corrupt');return result}
+function localConflict(){
+  $('form-error').textContent='Заказ изменён или удалён в другой вкладке. Ваши правки остались в форме.';
+  reviewConflict.hidden=false;
+}
+async function changeLocal(before,draft){
+  busy=true;
+  controls();
+  $('order-message').textContent='';
+  function write(){
+    read();
+    if(storageBroken){
+      if(draft)$('form-error').textContent=$('storage-error').textContent;
+      return;
+    }
+    const id=before?.id??draft.id;
+    const current=orders.find(o=>o.id===id);
+    if(before?(!current||!api.same(before,current)):current){
+      renderOrders();
+      if(draft)localConflict();
+      else $('order-message').textContent='Заказ изменён или удалён в другой вкладке. Проверьте обновлённый список.';
+      return;
+    }
+    const next=!before?[draft,...orders]:!draft?orders.filter(o=>o.id!==id)
+      :orders.map(o=>o.id===id?{...o,...draft}:o);
+    if(!persist(next))return;
+    if(draft)dialog.close();
+    renderOrders();
+    $('order-message').textContent=!draft?'Заказ удалён.':before?'Заказ обновлён.':'Заказ добавлен.';
+  }
+  try{
+    if(navigator.locks)await navigator.locks.request(store.ordersKey,write);
+    else write();
+  }catch{
+    const message='Не удалось подтвердить запись локального заказа. Проверьте хранилище браузера.';
+    if(draft)$('form-error').textContent=message;
+    else error(message);
+  }finally{busy=false;controls()}
+}
 function read(){try{orders=readLocal();storageBroken=false;loaded=true;$('storage-error').hidden=true}catch(e){storageBroken=true;loaded=false;error('Не удалось прочитать локальные заказы. Исходные данные не изменены. Не очищайте хранилище браузера; сохраните его резервную копию.')}}
 function persist(next){if(storageBroken){$('form-error').textContent='Сначала устраните ошибку чтения локальных данных.';return false}try{localStorage.setItem(store.ordersKey,JSON.stringify(next));orders=next;return true}catch(e){const text='Не удалось сохранить изменения в браузере. Возможно, хранилище заполнено или запрещено. Заказ не изменён.';$('form-error').textContent=text;error(text);return false}}
 for(const status of statuses){for(const select of [form.elements.status,$('order-filter')]){const option=document.createElement('option');option.value=option.textContent=status;select.append(option)}}
@@ -60,7 +98,7 @@ for(const o of filtered){
 }
 window.dispatchEvent(new Event('crm-orders-rendered'))}
 
-async function refresh(){if(!cloud||!user||loading||busy)return;const owner=user.id,version=epoch,id=++requestId;loading=true;controls();$('sync-state').textContent='Загружаем заказы…';try{const next=await store.all(owner);if(epoch!==version||id!==requestId)return;orders=next;loaded=true;$('storage-error').hidden=true;renderOrders();window.dispatchEvent(new Event('crm-orders-changed'));$('sync-state').textContent='Обновлено: '+new Date().toLocaleTimeString('ru-RU')+'. Автообновление каждые 30 секунд.'}catch(e){if(epoch===version&&id===requestId){error(api.message(e));window.dispatchEvent(new Event('crm-orders-stale'));$('sync-state').textContent='Не удалось обновить. '+(loaded?'Показаны ранее загруженные данные.':'Повторите загрузку.')}}finally{if(epoch===version&&id===requestId){loading=false;controls()}}}
+async function refresh(probe=false){if(!cloud||!user||loading||busy)return;const owner=user.id,version=epoch,id=++requestId;loading=true;controls();$('sync-state').textContent='Загружаем заказы…';try{const next=await store.all(owner,probe===true);if(epoch!==version||id!==requestId)return;orders=next;loaded=true;$('storage-error').hidden=true;renderOrders();window.dispatchEvent(new Event('crm-orders-changed'));$('sync-state').textContent='Обновлено: '+new Date().toLocaleTimeString('ru-RU')+'. Автообновление каждые 30 секунд.'}catch(e){if(epoch===version&&id===requestId){error(api.message(e));window.dispatchEvent(new Event('crm-orders-stale'));$('sync-state').textContent='Не удалось обновить. '+(loaded?'Показаны ранее загруженные данные.':'Повторите загрузку.')}}finally{if(epoch===version&&id===requestId){loading=false;controls()}}}
 function updateProfit(){const state=document.getElementById('order-cost-state');if(state){state.hidden=!cloud||!!globalThis.CRMParticipation?.ready();state.textContent=state.hidden?'':'Данные подрядчиков не обновлены. Расчёт прибыли предварительный.'}const cost=Number(form.elements.cost.value),expenses=Number(form.elements.expenses.value);const valid=[form.elements.cost,form.elements.expenses].every(input=>input.validity.valid||input.validity.valueMissing);$('profit-preview').textContent=valid?money(profit({cost,expenses})-(globalThis.CRMParticipation?.extraFor(editing)||0)):'—'}
 function openForm(order,seed){if(!canUse()||busy||dialog.open)return;originalOrder=order;editing=order?order.id:null;reviewConflict.hidden=true;draftId=editing||crypto.randomUUID();form.reset();$('form-error').textContent='';$('form-title').textContent=order?'Редактирование заказа':'Новый заказ';if(order){for(const k of fields)form.elements[k].value=order[k]}else{form.elements.date.value=CRMScheduleCore.day();form.elements.status.value=statuses[0];
 if(seed?.date)form.elements.date.value=seed.date;
@@ -71,22 +109,32 @@ form.elements.agenda_end.value=order?.plannedEnd||'';
 window.dispatchEvent(new CustomEvent('crm-order-form-open',{detail:{orderId:editing,draftId,machineId:seed?.machineId||''}}));
 updateProfit();dialog.showModal();form.elements.client.focus()}
 $('add-order').addEventListener('click',()=>openForm());for(const id of ['close-order','cancel-order'])$(id).addEventListener('click',()=>{if(!busy)dialog.close()});dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()});form.elements.cost.addEventListener('input',updateProfit);form.elements.expenses.addEventListener('input',updateProfit);
-const reviewFields=[
-  ...fields.map(key=>[key,key]),['plannedStart','agenda_start'],['plannedEnd','agenda_end']
-];
+const slotFields=[['date','date'],['plannedStart','agenda_start'],['plannedEnd','agenda_end']];
+const reviewFields=fields.filter(key=>key!=='date').map(key=>[key,key]);
+function reviewSlot(current,conflicts){
+  // Date, start and end describe one appointment. Never combine competing intervals.
+  const slot=order=>slotFields.map(([key])=>order[key]||'').join(' ');
+  const draft=slotFields.map(([,name])=>form.elements[name].value).join(' ');
+  if(draft===slot(originalOrder)){
+    for(const [key,name] of slotFields)form.elements[name].value=current[key]||'';
+  }else if(slot(current)!==slot(originalOrder)&&draft!==slot(current)){
+    conflicts.push('Дата и время — '+slot(current).trim());
+  }
+}
 reviewConflict.addEventListener('click',async ()=>{
-  if(busy||!user||!originalOrder)return;
+  if(busy||!canUse()||!originalOrder)return;
   const version=epoch;
   busy=true;
   controls();
   try{
-    const current=await store.get(originalOrder.id,user.id);
+    const current=cloud?await store.get(originalOrder.id,user.id):readLocal().find(o=>o.id===editing);
     if(version!==epoch)return;
     if(!current){
       $('form-error').textContent='Заказ недоступен. Черновик остался в форме, его поля можно скопировать.';
       return;
     }
     const conflicts=[];
+    reviewSlot(current,conflicts);
     for(const [key,name] of reviewFields){
       const input=form.elements[name],before=String(originalOrder[key]??''),latest=String(current[key]??'');
       const numeric=key==='cost'||key==='expenses';
@@ -123,11 +171,11 @@ const machine=!editing&&schedule?pick?.id||'':'';
 if(machine&&!pick.name){$('form-error').textContent='Выбери другую машину или сохрани заказ без привязки.';return;}
 if(machine)order.equipment=pick.name;
 if(!api.valid(order)){$('form-error').textContent='Проверьте имя клиента, дату и неотрицательные суммы.';return}
-if(!cloud){const next=editing?orders.map(o=>o.id===editing?order:o):[order,...orders];if(persist(next)){dialog.close();renderOrders();$('order-message').textContent=editing?'Заказ обновлён.':'Заказ добавлен.'}return}
+if(!cloud){await changeLocal(originalOrder,order);return}
 const version=epoch,owner=user.id;requestId++;loading=false;busy=true;controls();try{const saved=await store.save(order,owner,originalOrder,machine);if(version!==epoch)return;orders=editing?orders.map(o=>o.id===saved.id?saved:o):[saved,...orders.filter(o=>o.id!==saved.id)];loaded=true;dialog.close();$('storage-error').hidden=true;renderOrders();$('order-message').textContent=machine?'Заказ и выбранная машина сохранены. Фактические часы укажи в «Техника и подрядчики».':'Заказ сохранён в Supabase.';window.dispatchEvent(new Event('crm-orders-changed'))}catch(e){if(version===epoch){$('form-error').textContent=api.message(e);reviewConflict.hidden=e?.message!=='order-conflict'}}finally{if(version===epoch){busy=false;controls()}}});
-async function deleteOrder(order){if(busy||!canUse())return;if(!cloud){if(persist(orders.filter(o=>o.id!==order.id))){renderOrders();$('order-message').textContent='Заказ удалён.'}return}const version=epoch;requestId++;loading=false;busy=true;controls();try{await store.remove(order);if(version!==epoch)return;orders=orders.filter(o=>o.id!==order.id);renderOrders();$('order-message').textContent='Заказ удалён из Supabase.';window.dispatchEvent(new Event('crm-orders-changed'))}catch(e){if(version===epoch)error(api.message(e))}finally{if(version===epoch){busy=false;controls()}}}
-$('order-search').addEventListener('input',renderOrders);$('order-filter').addEventListener('change',renderOrders);$('reset-filters').addEventListener('click',()=>{$('order-search').value='';$('order-filter').value='';renderOrders()});$('reload-orders').addEventListener('click',refresh);
-async function changeSession(session){const next=session?.user||null;if(next?.id===user?.id)return;epoch++;requestId++;loading=false;busy=false;user=next;orders=[];loaded=false;backupSnapshot=null;originalOrder=null;if(dialog.open)dialog.close();form.reset();$('form-error').textContent='';$('order-message').textContent='';$('storage-error').hidden=true;$('auth-error').textContent='';$('migration-message').textContent='';$('order-search').value='';$('order-filter').value='';publishSession();renderOrders();controls();migrationInfo();if(user)await refresh()}
+async function deleteOrder(order){if(busy||!canUse())return;if(!cloud){await changeLocal(order,null);return}const version=epoch;requestId++;loading=false;busy=true;controls();try{await store.remove(order);if(version!==epoch)return;orders=orders.filter(o=>o.id!==order.id);renderOrders();$('order-message').textContent='Заказ удалён из Supabase.';window.dispatchEvent(new Event('crm-orders-changed'))}catch(e){if(version===epoch)error(api.message(e))}finally{if(version===epoch){busy=false;controls()}}}
+$('order-search').addEventListener('input',renderOrders);$('order-filter').addEventListener('change',renderOrders);$('reset-filters').addEventListener('click',()=>{$('order-search').value='';$('order-filter').value='';renderOrders()});$('reload-orders').addEventListener('click',()=>refresh(true));
+async function changeSession(session){const next=session?.user||null;if(next?.id===user?.id)return;epoch++;requestId++;loading=false;busy=false;user=next;orders=[];loaded=false;backupSnapshot=null;originalOrder=null;if(dialog.open)dialog.close();form.reset();$('sync-state').textContent='';$('form-error').textContent='';$('order-message').textContent='';$('storage-error').hidden=true;$('auth-error').textContent='';$('migration-message').textContent='';$('order-search').value='';$('order-filter').value='';publishSession();renderOrders();controls();migrationInfo();if(user)await refresh()}
 $('login-form').addEventListener('submit',async event=>{event.preventDefault();if(busy||!cloud)return;busy=true;controls();$('auth-error').textContent='';const password=$('login-password').value;try{const {data,error:failure}=await store.client.auth.signInWithPassword({email:$('login-email').value.trim(),password});if(failure)throw failure;await changeSession(data.session)}catch(e){$('auth-error').textContent=api.message(e)}finally{$('login-password').value='';busy=false;controls()}});
 $('logout').addEventListener('click',async()=>{if(busy)return;if(dialog.open&&!confirm('Выйти? Несохранённые изменения формы будут потеряны.'))return;busy=true;controls();try{const {error:failure}=await store.client.auth.signOut({scope:'local'});if(failure)throw failure;await changeSession(null)}catch(e){error('Не удалось выйти. '+api.message(e))}finally{busy=false;controls()}});
 function migrationInfo(){if(!store.importAllowed||!user)return;try{const local=readLocal();$('migration-description').textContent=local.length?`Найдено локальных заказов: ${local.length}. Перенос будет выполнен только в аккаунт ${user.email}. Исходные записи останутся в браузере. Сначала скачайте резервную копию.`:'В этом браузере нет локальных заказов для переноса.';$('import-local').disabled=!local.length||busy||!backupSnapshot;$('export-local').disabled=busy}catch(e){$('migration-description').textContent='Локальные данные повреждены или недоступны. Импорт заблокирован, чтобы ничего не потерять. Резервную копию можно скачать без изменения исходных данных.';$('import-local').disabled=true}}
@@ -137,7 +185,7 @@ const version=epoch,owner=user.id;requestId++;loading=false;busy=true;controls()
 for(const order of local){if(version!==epoch)throw Error('session-changed');if(ledger[order.id]===JSON.stringify(order)){existing++;continue}const result=await store.importOne(order,owner);if(version!==epoch)throw Error('session-changed');if(result.state==='different'){different++;continue}if(result.state==='saved')saved++;else existing++;ledger[order.id]=JSON.stringify(order);localStorage.setItem(ledgerKey,JSON.stringify(ledger));$('migration-message').textContent=`Обработано: ${saved+existing+different} из ${local.length}.`}
 $('migration-message').textContent=`Перенос завершён. Сохранено: ${saved}, уже перенесено: ${existing}, отличаются от облачной версии: ${different}. Отличающиеся записи не перезаписаны. Локальные данные и резервная копия сохранены.`;
 }catch(e){if(version===epoch)$('migration-message').textContent=`Перенос остановлен. Подтверждено новых: ${saved}. `+(e.message==='migration-ledger'?'Не удалось прочитать журнал переноса. Исходные заказы сохранены.':api.message(e))+' Можно повторить перенос: существующие облачные записи не будут перезаписаны.'}finally{if(version===epoch){busy=false;controls();migrationInfo();await refresh()}}});
-window.addEventListener('storage',event=>{if(store.ordersKey&&(event.key===store.ordersKey||event.key===null)){backupSnapshot=null;if(!cloud&&store.mode==='local'){read();renderOrders();if(dialog.open)dialog.close()}migrationInfo()}});
+window.addEventListener('storage',event=>{if(store.ordersKey&&(event.key===store.ordersKey||event.key===null)){backupSnapshot=null;if(!cloud&&store.mode==='local'){read();renderOrders();if(dialog.open&&originalOrder&&(!storageBroken&&!orders.some(o=>o.id===editing&&api.same(o,originalOrder))))localConflict()}migrationInfo()}});
 window.addEventListener('hashchange',()=>{if(location.hash!=='#orders'&&dialog.open&&!busy)dialog.close();if(location.hash==='#orders')refresh()});
 window.addEventListener('online',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});setInterval(()=>{if(!document.hidden&&location.hash==='#orders')refresh()},30000);
 controls();

@@ -6,7 +6,7 @@ const root=path.resolve(__dirname,'..'),PROJECT='https://crmfixture.supabase.co'
 const A='11111111-1111-4111-a111-111111111111',B='22222222-2222-4222-a222-222222222222';
 const user=id=>({id,aud:'authenticated',role:'authenticated',email:id===A?'owner@example.test':'other@example.test',app_metadata:{provider:'email'},user_metadata:{},created_at:'2026-01-01T00:00:00Z'});
 const session=id=>({access_token:token(id),refresh_token:mockRefreshToken(id),token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user:user(id)});
-const localOrder={id:'legacy-test-1',client:'Локальная заявка',phone:'123',date:'2026-10-28',address:'Объект',work:'Работы',equipment:'Кран',cost:100.1,expenses:20.05,status:'Новая заявка',comment:'<img src=x onerror=alert(1)>'};
+const localOrder={id:'legacy-test-1',client:'Локальная заявка',phone:'123',date:'2026-10-28',address:'Объект',work:'Работы',equipment:'Кран',cost:100.1,expenses:20.05,status:'Новая заявка',comment:'<img src=x onerror=alert(1)>',plannedStart:'10:00',plannedEnd:'12:00'};
 (async()=>{const browser=await launchMockBrowser();try{
 const rows=new Map(),requests=[];let failSave=false,dropAfterSave=false,deny=false,refreshes=0,apiPageSize=500,legacyRevision=false;
 async function setup({local=false,secret=false,seed=false}={}){const context=await browser.newContext({serviceWorkers:'block',acceptDownloads:true});const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -60,10 +60,18 @@ assert.equal(await p.locator('#import-local').isDisabled(),true);const download=
 // overwrite the winner, and comparison preserves fields entered on this device.
 let second=await setup();await login(second.page);assert.equal(await second.page.locator('#order-list .order-item').count(),3);
 const targetId=[...rows.values()].find(r=>r.status==='В работе').id;
+rows.get(targetId).planned_start='09:00';
+rows.get(targetId).planned_end='12:00';
+await Promise.all([p,second.page].map(async page=>{
+  await page.locator('#reload-orders').click();
+  await page.locator('#order-list').getByText(/09:00–12:00/).waitFor();
+}));
 const card=page=>page.locator(`#order-list [data-order-id="${targetId}"]`);
 const edit=page=>card(page).getByRole('button',{name:'Редактировать',exact:true}).click();
 const submit=page=>page.getByRole('button',{name:'Сохранить заказ',exact:true}).click();
 await edit(p);await edit(second.page);
+await p.locator('[name=agenda_start]').fill('08:00');
+await second.page.locator('[name=agenda_end]').fill('14:00');
 await p.locator('[name=comment]').fill('Мой черновик');
 await second.page.locator('[name=comment]').fill('Запись второго устройства');
 await second.page.locator('[name=phone]').fill('12345');
@@ -75,6 +83,9 @@ assert.equal(rows.get(targetId).comment,'Запись второго устро�
 await p.locator('#review-order-conflict').click();
 await p.getByText(/Актуальные значения ниже/).waitFor();
 assert.match(await p.locator('#form-error').textContent(),/Запись второго устройства/);
+assert.match(await p.locator('#form-error').textContent(),/09:00 14:00/);
+assert.equal(await p.locator('[name=agenda_end]').inputValue(),'12:00');
+assert.equal(await p.locator('[name=agenda_start]').inputValue(),'08:00');
 assert.equal(await p.locator('[name=comment]').inputValue(),'Мой черновик');
 assert.equal(await p.locator('[name=phone]').inputValue(),'12345');
 dropAfterSave=true;await submit(p);await p.getByText(/Изменения не подтверждены/).waitFor();
@@ -95,15 +106,64 @@ assert.deepEqual(await p.evaluate(()=>window.fixtureAuthOrderCounts),[0,0]);asse
 t=await setup();await login(t.page);await t.page.evaluate(()=>{const key=Object.keys(localStorage).find(k=>k.startsWith('MyBusinessCRM.auth.'));const s=JSON.parse(localStorage.getItem(key));s.expires_at=1;localStorage.setItem(key,JSON.stringify(s))});await t.page.reload();await t.page.locator('#account-panel').waitFor({state:'visible'});assert.ok(refreshes>0);await t.context.close();
 // Without configuration the previous browser-only workflow still works.
 t=await setup({local:true});await add(t.page);await t.page.locator('#order-dialog').waitFor({state:'hidden'});await t.page.reload();assert.equal(await t.page.locator('#order-list .order-item').count(),1);await t.context.close();
+// Both tabs share localStorage. Hold a lock to force writes to queue on stale snapshots.
+t=await setup({local:true,seed:true});
+const first=t.page, other=await t.context.newPage();
+await other.goto(first.url());
+const localCard=page=>page.locator('[data-order-id="legacy-test-1"] .order-actions');
+for(const page of [first,other])await localCard(page).locator('.secondary').click();
+await first.locator('[name=comment]').fill('Черновик первой вкладки');
+await other.locator('[name=phone]').fill('456');
+await submit(other);
+await first.waitForFunction(()=>CRMRuntime.getOrders()[0].phone==='456');
+assert.equal(await first.locator('#order-dialog').isVisible(),true);
+await submit(first);
+await first.locator('#review-order-conflict').click();
+assert.equal(await first.locator('[name=comment]').inputValue(),'Черновик первой вкладки');
+assert.equal(await first.locator('[name=phone]').inputValue(),'456');
+await submit(first);
+await first.locator('#order-dialog').waitFor({state:'hidden'});
+const readStored=()=>first.evaluate(()=>JSON.parse(localStorage.getItem('MyBusinessCRM.orders.v1')));
+assert.deepEqual(await readStored(),[{...localOrder,comment:'Черновик первой вкладки',phone:'456'}]);
+await first.evaluate(()=>new Promise(acquired=>navigator.locks.request('MyBusinessCRM.orders.v1',()=>new Promise(release=>{window.release=release;acquired()}))));
+await Promise.all([add(first),add(other)]);
+assert.equal((await readStored()).length,1);
+await first.evaluate(()=>window.release());
+await first.waitForFunction(()=>CRMRuntime.getOrders().length===3);
+assert.equal(new Set((await readStored()).map(o=>o.id)).size,3);
+// Simulate a delayed storage event. Delete must compare with disk, even when the list is stale.
+await first.evaluate(()=>{
+  const key='MyBusinessCRM.orders.v1';
+  const rows=JSON.parse(localStorage.getItem(key));
+  rows.find(o=>o.id==='legacy-test-1').phone='777';
+  localStorage.setItem(key,JSON.stringify(rows));
+});
+first.once('dialog',d=>d.accept());
+await localCard(first).locator('.danger').click();
+await first.locator('#order-message').getByText(/другой вкладке/).waitFor();
+assert.equal((await readStored()).find(o=>o.id==='legacy-test-1').phone,'777');
+await localCard(first).locator('.secondary').click();
+await first.locator('[name=client]').fill('Мой черновик');
+other.once('dialog',d=>d.accept());
+await localCard(other).locator('.danger').click();
+await first.waitForFunction(()=>CRMRuntime.getOrders().length===2);
+await submit(first);
+await first.locator('#review-order-conflict').click();
+assert.match(await first.locator('#form-error').textContent(),/недоступен/);
+assert.equal(await first.locator('[name=client]').inputValue(),'Мой черновик');
+assert.equal((await readStored()).length,2);
+assert.deepEqual(t.errors,[]);
+await t.context.close();
+console.log('PASS local tabs: draft survives updates and deletion, parallel adds keep both rows, saved agenda preserved.');
 // Secret keys are blocked before any API request; original data stays untouched.
 const count=requests.length;t=await setup({secret:true,seed:true});assert.match(await t.page.locator('#storage-error').textContent(),/Secret key/);assert.equal(await t.page.locator('#add-order').isDisabled(),true);assert.equal(requests.length,count);assert.deepEqual(JSON.parse(await t.page.evaluate(()=>localStorage.getItem('MyBusinessCRM.orders.v1'))),[localOrder]);await t.context.close();
 // Import never overwrites a different cloud version, and safely resumes a lost response.
-t=await setup({seed:true});await login(t.page);const migratedId=await t.page.evaluate(async ({owner,id})=>(await CRMCloud.create(CRM_CONFIG)).migrationId(id,owner),{owner:A,id:localOrder.id});rows.set(migratedId,{id:migratedId,user_id:A,created_at:'2026-10-28T00:00:00Z',client_name:'Изменено в облаке',phone:localOrder.phone,order_date:localOrder.date,address:localOrder.address,work_type:localOrder.work,equipment:localOrder.equipment,amount:localOrder.cost,expenses:localOrder.expenses,status:localOrder.status,comment:localOrder.comment});
+t=await setup({seed:true});await login(t.page);const migratedId=await t.page.evaluate(async ({owner,id})=>(await CRMCloud.create(CRM_CONFIG)).migrationId(id,owner),{owner:A,id:localOrder.id});rows.set(migratedId,{id:migratedId,user_id:A,created_at:'2026-10-28T00:00:00Z',planned_start:null,planned_end:null,client_name:'Изменено в облаке',phone:localOrder.phone,order_date:localOrder.date,address:localOrder.address,work_type:localOrder.work,equipment:localOrder.equipment,amount:localOrder.cost,expenses:localOrder.expenses,status:localOrder.status,comment:localOrder.comment});
 let dl=t.page.waitForEvent('download');await t.page.locator('#export-local').click();await dl;t.page.once('dialog',d=>d.accept());await t.page.locator('#import-local').click();await t.page.waitForFunction(()=>document.getElementById('migration-message').textContent.includes('отличаются от облачной версии: 1'));assert.equal(rows.get(migratedId).client_name,'Изменено в облаке');
 await t.page.evaluate(order=>localStorage.setItem('MyBusinessCRM.orders.v1',JSON.stringify([{...order,id:'legacy-lost-response'}])),localOrder);dl=t.page.waitForEvent('download');await t.page.locator('#export-local').click();await dl;const sizeBefore=rows.size;dropAfterSave=true;t.page.once('dialog',d=>d.accept());await t.page.locator('#import-local').click();await t.page.waitForFunction(()=>document.getElementById('migration-message').textContent.includes('Перенос остановлен'));assert.equal(rows.size,sizeBefore+1);t.page.once('dialog',d=>d.accept());await t.page.locator('#import-local').click();await t.page.waitForFunction(()=>document.getElementById('migration-message').textContent.includes('Перенос завершён'));assert.equal(rows.size,sizeBefore+1);await t.context.close();
 // Adapter contract: all rows beyond the PostgREST page limit and round-trip mapping.
 t=await setup();await login(t.page,'other@example.test');
-for(let i=0;i<1001;i++){const id='33333333-3333-4333-a333-'+String(i).padStart(12,'0');rows.set(id,{id,user_id:B,created_at:'2026-10-28T00:00:00Z',client_name:'Проверка страниц',phone:null,order_date:'2026-10-28',address:null,work_type:null,equipment:null,amount:'100.10',expenses:'20.05',status:'Новая заявка',comment:null})}
+for(let i=0;i<1001;i++){const id='33333333-3333-4333-a333-'+String(i).padStart(12,'0');rows.set(id,{id,user_id:B,created_at:'2026-10-28T00:00:00Z',client_name:'Проверка страниц',phone:null,order_date:'2026-10-28',address:null,work_type:null,equipment:null,amount:'100.10',expenses:'20.05',status:'Новая заявка',comment:null,planned_start:null,planned_end:null})}
 const contract=await t.page.evaluate(async ({owner,order})=>{const adapter=await CRMCloud.create(CRM_CONFIG);const all=await adapter.all(owner);const mapped=CRMCloud.toRow({...order,id:crypto.randomUUID()},owner);const round=CRMCloud.fromRow(mapped);return {count:all.length,round,local:order,mapped}}, {owner:B,order:localOrder});assert.equal(contract.count,1001);assert.equal(contract.round.client,localOrder.client);assert.equal(contract.mapped.user_id,B);assert.equal(contract.mapped.amount,100.1);await t.context.close();
 apiPageSize=100;
 t=await setup();await login(t.page,'other@example.test');
@@ -118,6 +178,11 @@ const writes=requests.filter(r=>r.method==='PATCH').length;
 await submit(t.page);await t.page.getByText(/требуется обновление схемы Supabase/).waitFor();
 assert.equal(requests.filter(r=>r.method==='PATCH').length,writes);
 assert.equal(await t.page.locator('[name=comment]').inputValue(),'Проверка старой схемы');
+legacyRevision=false;
+await t.page.locator('#cancel-order').click();
+await t.page.locator('#reload-orders').click();
+await t.page.waitForFunction(()=>!!CRMRuntime.getOrders()[0]?.revision);
+assert.equal(requests.filter(r=>r.method==='PATCH').length,writes);
 await t.context.close();
 console.log('PASS order revisions: two-device conflict, draft comparison, stale deletion, lost update confirmation and legacy read compatibility.');
 console.log('PASS: real SDK mocked HTTP — login errors, Auth/session restore+refresh, cloud CRUD, RLS error, failed/lost response retries, profit, filters, mobile, two devices, account isolation, backup+idempotent migration, unchanged local source, local fallback, secret-key rejection.');
