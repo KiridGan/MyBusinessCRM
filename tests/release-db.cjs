@@ -77,6 +77,27 @@ async function rows(c,omitRevision=false){
   return result;
 }
 const denied=promise=>assert.rejects(promise,{code:'42501'});
+// Only the disposable pre-upgrade restore receives inconsistent synthetic rows.
+async function preflightNegatives(c){
+  await c.query(`create role limited_preflight nologin;
+    grant usage on schema public,auth,crm_equipment_private,crm_payments_private,crm_meter_private to limited_preflight;
+    grant select on all tables in schema public,auth,crm_equipment_private,crm_payments_private,crm_meter_private to limited_preflight;
+    set role limited_preflight`);
+  assert.equal((await counts(c)).visibility_errors,'13');
+  await c.query('reset role');
+  await c.query("update orders set order_date=date '10000-01-01',client_name=$1 where id=$2",['\t\u00a0',order]);
+  await c.query("update equipment_meter_accounts set base_sum='NaN'");
+  await c.query('update equipment_meter_events set user_id=$1 where event_type=\'activation\'',[B]);
+  await c.query('update equipment_meter_entries set contribution=0');
+  const check=await counts(c);
+  for(const name of ['blank_client_names','invalid_client_dates','special_numbers','meter_event_owner_errors','meter_entry_errors']){
+    assert.equal(check[name],'1',name);
+  }
+  await c.query('update equipment_meter_entries set historical_excluded=true');
+  assert.equal((await counts(c)).meter_entry_errors,'0');
+  await c.query('update equipment_meter_entries set user_id=$1',[B]);
+  assert.equal((await counts(c)).meter_entry_errors,'1');
+}
 async function access(c){
   await actor(c,null);
   for(const t of tables){
@@ -164,6 +185,7 @@ async function main(){
     archive('restore',dir,'crm_restore_old',before);
     assert.deepEqual(await rows(old,true),original);
     assert.throws(()=>archive('restore',dir,'crm_restore_old',before),/empty/);
+    await preflightNegatives(old);
     const plan=compile('upgrade');
     await c.query('update orders set user_id=null where user_id=$1',[B]);
     assert.equal((await counts(c)).incompatible_orders,'1');
@@ -191,6 +213,7 @@ async function main(){
     archive('backup',dir,'crm_source',after);
     archive('restore',dir,'crm_restore_new',after);
     assert.deepEqual(await rows(restored),saved);
+    assert.deepEqual(await counts(restored),check);
     await access(restored);
     await parallelReports(c);
     fs.appendFileSync(path.join(after,'crm.dump'),'invalid');
@@ -198,7 +221,14 @@ async function main(){
     await fresh.query(compile('fresh'));await seed(fresh);await access(fresh);
     await fresh.query('create policy accidental on orders for all to authenticated using(true) with check(true)');
     await access(fresh);
-    console.log('PASS native PostgreSQL '+await scalar(admin,'show server_version')+' fresh + atomic upgrade, 13 populated tables, two archive restores, inherited rights rollback, ACL/RLS A/B/anon, concurrent reports, stale edits, payments and km');
+    console.log('PASS native PostgreSQL '+await scalar(admin,'show server_version')+' fresh + atomic upgrade, 13 populated tables, two archive restores, preflight negatives, inherited rights rollback, ACL/RLS A/B/anon, concurrent reports, stale edits, payments and km');
+    if(process.argv.includes('--finance-scale')){
+      await admin.query('create database crm_scale');
+      const scale=await connect('crm_scale');
+      await auth(scale);
+      await scale.query(compile('fresh'));
+      await require('./finance-scale.cjs')(scale,actor,A,B);
+    }
   }finally{
     await Promise.all(conns.map(c=>c.end()));
     pg('pg_ctl',['-D',cluster,'-m','fast','-w','stop']);
