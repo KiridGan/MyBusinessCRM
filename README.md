@@ -20,6 +20,8 @@ CRM для аренды спецтехники. Статический сайт 
 
 ## Проверки
 
+Для полного запуска нужны Node.js 22, Chromium и комплект PostgreSQL 16–18 с сервером и утилитами резервного копирования. Если PostgreSQL установлен вне стандартных каталогов, задайте `CRM_PG_BIN`. [Подготовка локальной проверки](docs/BACKUP-RESTORE.md)
+
 ```sh
 npm ci
 npx playwright install chromium
@@ -27,7 +29,9 @@ npm run check
 npm test
 ```
 
-Тесты изолированы от производственной базы и используют подставные ответы Supabase. Для системного браузера: `CHROMIUM_PATH=/usr/bin/chromium npm test`.
+`npm test` использует подставной API и временные базы с синтетическими записями. Для системного браузера задайте `CHROMIUM_PATH=/usr/bin/chromium npm test`. Отдельная команда `npm run test:supabase` записывает тестовые данные и требует явного допуска.
+
+Для PR №20 используйте [порядок чистой установки и обновления](docs/SCHEMA-RELEASE.md), [проверку восстановления](docs/BACKUP-RESTORE.md) и [приёмку Auth, PostgREST и PWA](docs/CLOUD-ACCEPTANCE.md). В руководствах модулей приведены исторические SQL-файлы. Повторно применять их к существующему проекту нельзя.
 
 Для PR в `main` в публичном репозитории GitHub запускает те же проверки на стандартном Ubuntu с Node.js 22 и Chromium из Playwright. [Настройка проверок](.github/workflows/check.yml)
 
