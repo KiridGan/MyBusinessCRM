@@ -13,8 +13,8 @@ const rows={
  equipment:[{id:id(11),user_id:A,name:'Rippa'},{id:id(12),user_id:A,name:'МКСМ'}],
  equipment_order_links:[{user_id:A,order_id:id(1),equipment_id:id(11),work_hours:4},{user_id:A,order_id:id(1),equipment_id:id(12),work_hours:5}],
  order_contractors:[{id:id(21),user_id:A,order_id:id(1),amount:250,accounting_mode:'additional'},{id:id(22),user_id:A,order_id:id(1),amount:70,accounting_mode:'in_order'}],
- equipment_expenses:[{id:id(31),user_id:A,equipment_id:id(11),expense_date:'2026-12-19',amount:400,category:'ТО',accounting_mode:'additional'},
- {id:id(32),user_id:A,equipment_id:id(11),expense_date:'2026-12-19',amount:90,category:'Заправка',accounting_mode:'in_order'}]
+ equipment_expenses:[{id:id(31),created_at:stamp,user_id:A,equipment_id:id(11),expense_date:'2026-12-19',amount:400,category:'ТО',accounting_mode:'additional'},
+ {id:id(32),created_at:stamp,user_id:A,equipment_id:id(11),expense_date:'2026-12-19',amount:90,category:'Заправка',accounting_mode:'in_order'}]
 };
 const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
 (async()=>{
@@ -84,7 +84,8 @@ if(u.pathname==='/rest/v1/crm_order_payments')return respond({code:'PGRST205',me
   failJournal=true;await refresh.click();
   await p.waitForFunction(()=>document.getElementById('finance-status').classList.contains('order-error'));
   assert.equal(await p.locator('#finance-content').isVisible(),false);
-  failJournal=false;await refresh.click();await p.locator('#finance-content').waitFor();
+  failJournal=false;await p.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await p.locator('#finance-content').waitFor();
   await value('finance-profit','8070,01₽');
   await p.getByRole('navigation').getByRole('button',{name:'Заказы',exact:true}).click();
   await p.locator('#logout').click();await p.locator('#auth-panel').waitFor();

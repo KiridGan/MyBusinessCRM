@@ -25,7 +25,7 @@ const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
  const browser=await launchMockBrowser();
  try{
   const c=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}});
-  const p=await c.newPage(), requests=[], errors=[], mapRequests=[]; let failJournal=false, lostResponse=true, lostCorrection=true, legacy=true;
+  const p=await c.newPage(), requests=[], errors=[], mapRequests=[]; let failJournal=false, lostResponse=true, lostCorrection=true, legacy=true, tableExists=false;
   p.on('pageerror',err=>errors.push(err.stack));
   await c.route('**/*',route=>{
    const req=route.request(),u=new URL(req.url());
@@ -61,6 +61,10 @@ const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
      rows.crm_order_payments.push(record);
      if(lostResponse){lostResponse=false;return respond({code:'503',message:'Synthetic response lost after commit'},503);}
      return respond(record.id);
+    }
+    if(u.pathname==='/rest/v1/crm_order_payment_voids'){
+     assert.equal(u.searchParams.get('limit'),'0');
+     return tableExists?respond([]):respond({code:'PGRST205'},404);
     }
     const list=rows[u.pathname.split('/').pop()];
     if(!list||req.method()!=='GET')throw Error('Unexpected request: '+u.pathname+' '+req.method());
@@ -149,6 +153,10 @@ const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
   await fill('refund','50','2025-12-03','Фактический возврат');await submit.click();await saved(3,'Осталось:5050,01₽');
   assert.equal(await dlg.getByRole('button',{name:/Исправить запись/}).count(),0);
   await dlg.getByRole('button',{name:'Закрыть',exact:true}).click();
+  tableExists=true;
+  await p.locator('#reload-orders').click();
+  await quick.getByRole('button',{name:'Повторить загрузку оплат'}).waitFor();
+  assert.equal(await pay.count(),0);
   legacy=false;
   await p.getByRole('navigation').getByRole('button',{name:'Техника',exact:true}).click();
   await p.getByRole('navigation').getByRole('button',{name:'Заказы',exact:true}).click();
@@ -173,6 +181,15 @@ const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
   await p.getByRole('button',{name:'Всё время',exact:true}).click();
   await p.locator('#cash-values').waitFor();
   await value('cash-received','3000₽');await value('cash-refunded','50₽');await value('cash-net','2950₽');await value('cash-due','7050,01₽');
+  // A stale relationship cache must never restore a corrected receipt to totals.
+  legacy=true;
+  await p.locator('#cash-refresh').click();
+  await p.locator('#cash-status').getByText(/Неполные итоги/).waitFor();
+  assert.equal(await p.locator('#cash-values').isVisible(),false);
+  legacy=false;
+  await p.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await p.locator('#cash-values').waitFor();
+  await value('cash-net','2950₽');
   await p.getByText('Оплаты и возвраты за период',{exact:true}).click();
   await p.locator('#cash-entries').getByText('Ошибочная запись: Дублирующая запись').waitFor();
   await p.locator('#finance-content').waitFor();
@@ -203,13 +220,25 @@ const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
   await p.waitForFunction(()=>document.activeElement?.id==='cash-reconcile-title');
   await value('cash-net','−50₽');await value('cash-due','10050,01₽');
   assert.deepEqual(await due.locator('.cash-worklist-name strong').allTextContents(),['Готовый заказ','Старый заказ без оплат']);
+  // Closing an unconfirmed attempt requires a new read before another payment.
+  await workButton(due,'Старый заказ без оплат').click();
+  lostResponse=true;
+  await fill('receipt','0.01','2025-12-01');await submit.click();
+  await p.getByRole('button',{name:'Проверить и повторить запись'}).waitFor();
+  p.once('dialog',d=>d.accept());
+  await dlg.locator('#payment-close').click();
+  await p.waitForFunction(()=>document.querySelector('#cash-due').textContent.replace(/\s/g,'')==='10050₽');
+  await workButton(due,'Старый заказ без оплат').click();
+  await saved(2,'Осталось:2999,99₽');
+  await dlg.locator('#payment-close').click();
+  assert.equal(rows.crm_order_payments.length,5);
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),true);
   await p.getByRole('navigation').getByRole('button',{name:'Заказы',exact:true}).click();
   await p.locator('#logout').click();await p.locator('#auth-panel').waitFor();
   await p.getByRole('navigation').getByRole('button',{name:'Финансы',exact:true}).click();
   assert.equal(await p.locator('#cash-panel').isVisible(),false);
   assert.equal(await p.locator('#cash-net').textContent(),'');
-  assert.equal(requests.filter(([method,p])=>method==='POST'&&p==='/rest/v1/rpc/crm_record_order_payment').length,6);
+  assert.equal(requests.filter(([method,p])=>method==='POST'&&p==='/rest/v1/rpc/crm_record_order_payment').length,7);
   assert.equal(requests.filter(([method,p])=>method==='POST'&&p==='/rest/v1/rpc/crm_void_order_payment').length,2);
   assert.equal(await p.locator('#cash-due-orders').textContent(),'');
   assert.equal(await p.locator('#cash-reconcile-orders').textContent(),'');
@@ -233,7 +262,7 @@ const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
   });
   await p.locator('#reload-orders').click();
   await otherCard.getByText(/Получено: 125,50 ₽/).waitFor();
-  assert.equal(requests.filter(([method,p])=>method==='POST'&&p==='/rest/v1/rpc/crm_record_order_payment').length,6);
+  assert.equal(requests.filter(([method,p])=>method==='POST'&&p==='/rest/v1/rpc/crm_record_order_payment').length,7);
   assert.deepEqual(errors,[]);
   console.log('PASS payment UI: advance, second receipt, same-ID retry after lost reply, refund rejection and valid refund, finance filters, calculated profit unchanged, mobile, logout, legacy API and repeat-safe corrections, finance worklists, direct modal, live list transition, focus and account isolation.');
  } finally {await browser.close();}

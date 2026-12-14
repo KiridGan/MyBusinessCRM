@@ -9,6 +9,8 @@ const entries=[
  e('4','b','receipt',100,'2026-12-02'),e('5','c','receipt',300,'2026-12-02'),e('6','d','receipt',11,'2026-12-31')
 ];
 const s=summarize(orders,entries,{from:'2026-12-01',to:'2026-12-31'});
+assert.throws(()=>summarize([...orders,orders[0]],entries),/payment-invalid-orders/);
+assert.throws(()=>summarize(orders,[...entries,entries[0]]),/payment-invalid-row/);
 assert.throws(()=>summarize(orders,entries,{from:'2026-02-29'}),/payment-invalid-period/);
 assert.throws(()=>summarize(orders,[{...entries[0],paid_on:'2026-04-31'}]),/payment-invalid-row/);
 assert.deepEqual(s.period,{received:241100n,refunded:5000n,net:236100n});

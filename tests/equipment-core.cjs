@@ -62,4 +62,14 @@ test('связи техники читаются полностью, даже е
   const actual=await c.create({client}).all('equipment_order_links','owner');
   assert.deepEqual(Array.from(actual),rows);
   assert.deepEqual(offsets,[0,100,200,203]);
+  rows[100]={...rows[99]};
+  await assert.rejects(c.create({client}).all('equipment_order_links','owner'),/page-changed/);
+});
+test('повтор расхода между страницами останавливает расчёт',async()=>{
+  const entry={id:'expense',user_id:'owner',amount:'1.01'};
+  const query={
+    select(){return this;},eq(){return this;},order(){return this;},
+    async range(offset){return {data:offset<2?[entry]:[]}}
+  };
+  await assert.rejects(c.create({client:{from:()=>query}}).all('equipment_expenses','owner'),/page-changed/);
 });

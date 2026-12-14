@@ -47,7 +47,7 @@ const decimal=(await x.query({text:"insert into order_contractors(user_id,order_
 const cannotDelete=await x.query('delete from equipment where id=$1',[f.m1]).then(()=>null,e=>e);assert.equal(cannotDelete?.code,'42501');
 // No ordinary API role can forge/reset the counter or call trigger functions directly.
 for(const q of ["truncate public.equipment","select * from crm_equipment_private.order_budgets","update crm_equipment_private.order_budgets set allocated=0","select public.crm_equipment_check_expense()"]){const e=await x.query(q).then(()=>null,e=>e);assert.equal(e?.code,'42501')}
-for(const file of ['20261102_equipment_usage.sql','20261210090000_edit_revisions.sql','20261210120000_crm_data_integrity.sql']){
+for(const file of ['20261102_equipment_usage.sql','20261203_order_payments.sql','20261203_payment_voids.sql','20261210090000_edit_revisions.sql','20261210120000_crm_data_integrity.sql']){
   await admin.query(await fs.readFile(path.join(__dirname,'../supabase/migrations',file),'utf8'));
 }
 const orderRevision=async id=>(await admin.query('select crm_revision from orders where id=$1',[id])).rows[0].crm_revision;
@@ -76,5 +76,36 @@ await race('read committed',
   {text:'update equipment set archived_at=now() where id=$1',values:[parked.m1]},
   {text:'insert into equipment_order_links(order_id,equipment_id,user_id) values($1,$2,$3)',values:[target.order,parked.m1,A]},'23514');
 console.log('PASS native revisions: two concurrent editors, writer rollback, stale deletion after link change, and archive versus new assignment.');
+function payment(order,kind,amount){
+  return {
+    text:"select crm_record_order_payment($1,$2,$3,date '2025-12-01',$4,'cash','Проверка') as id",
+    values:[order,crypto.randomUUID(),kind,amount]
+  };
+}
+async function checkJournal(order,expectedCount,expectedAmount){
+  const {rows}=await admin.query(`
+    select b.net_amount::text as balance,count(*)::int as records,
+      sum(case when v.payment_id is not null then 0 when p.kind='refund' then -p.amount else p.amount end)::numeric(18,2)::text as actual
+    from crm_payments_private.order_balance b join crm_order_payments p using (order_id)
+    left join crm_order_payment_voids v on v.payment_id=p.id
+    where b.order_id=$1 group by b.net_amount`,[order]);
+  assert.deepEqual(rows,[{balance:expectedAmount,records:expectedCount,actual:expectedAmount}]);
+}
+const paid=(await fixture()).order, receipt=payment(paid,'receipt','100.01');
+await race('read committed',receipt,receipt,'ok');
+await checkJournal(paid,1,'100.01');
+await race('read committed',payment(paid,'refund','60.01'),payment(paid,'refund','40.01'),'23514');
+await checkJournal(paid,2,'40.00');
+await race('read committed',payment(paid,'refund','38.99'),payment(paid,'refund','40.00'),'ok',{rollback:true});
+await checkJournal(paid,3,'0.00');
+for(const voidFirst of [true,false]){
+  const order=(await fixture()).order;
+  const record=(await x.query(payment(order,'receipt','50.01'))).rows[0];
+  const correction={text:"select crm_void_order_payment($1,'Повтор')",values:[record.id]};
+  const refund=payment(order,'refund','50.00');
+  await race('read committed',voidFirst?correction:refund,voidFirst?refund:correction,'23514');
+  await checkJournal(order,voidFirst?1:2,voidFirst?'0.00':'0.01');
+}
+console.log('PASS native payments: duplicate receipt, conflicting refunds, rollback, correction versus refund in both orders.');
 const version=(await admin.query('show server_version')).rows[0].server_version;console.log(`PASS native PostgreSQL ${version}: ${cases} two-connection races/move scenarios, RC/RR/SERIALIZABLE, both operation orders, budget increases/decreases, two machines, rollback/delete, stale first-ledger snapshot, private-ledger protection; committed SUM(in_order) never exceeds orders.expenses.`);
 }finally{await Promise.all(clients.map(c=>c.end().catch(()=>{})));if(admin)await admin.end().catch(()=>{});if(started)await server.stop();await fs.rm(dir,{recursive:true,force:true})}})().catch(e=>{console.error(e);process.exitCode=1});

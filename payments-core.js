@@ -14,6 +14,7 @@
     const {validDate}=CRMScheduleCore;
     if ((from&&!validDate(from))||(to&&!validDate(to))||(from&&to&&from>to))throw Error('payment-invalid-period');
     const byOrder=new Map(), orderIndex=new Map(orders.map(o=>[o.id,o])), ids=new Set(), period=zero();
+    if(orderIndex.size!==orders.length||orders.some(o=>!o.id))throw Error('payment-invalid-orders');
     const selected=[];
     for (const e of entries) {
       if (!e.id || ids.has(e.id) || !orderIndex.has(e.order_id) || !validDate(e.paid_on)) throw Error('payment-invalid-row');

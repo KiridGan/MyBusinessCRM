@@ -158,6 +158,8 @@
   window.addEventListener('crm-auth',e=>{runtime=e.detail;clear();if(visible())refresh()});
   window.addEventListener('hashchange',()=>{clear();if(visible())refresh()});
   $('finance-refresh').addEventListener('click',refresh);
+  window.addEventListener('online',refresh);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
   document.querySelectorAll('[data-finance-period]').forEach(btn => btn.addEventListener('click',()=>setPeriod(btn.dataset.financePeriod)));
   for (const id of ['finance-from','finance-to']) $(id).addEventListener('change',()=>{
     document.querySelectorAll('[data-finance-period]').forEach(btn=>btn.setAttribute('aria-pressed','false'));
