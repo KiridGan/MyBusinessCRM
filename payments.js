@@ -208,10 +208,15 @@
     loading=true;state='loading';render();
     try{
       const api=CRMEquipmentCore.create(runtime.store);
-      const [paymentResult,reportOrders]=await Promise.all([
-        readPayments(api,uid),
-        finance?api.all('orders',uid,'id,user_id,client_name,order_date,amount,status'):Promise.resolve([])
-      ]);
+      const report=finance?await CRMFinanceReport.read():null;
+      if(token!==generation||uid!==owner())return;
+      if(finance&&report===undefined)throw Error('report-inactive');
+      const [paymentResult,reportOrders]=report
+        ? [{rows:report.payments,available:true},report.orders]
+        : await Promise.all([
+            readPayments(api,uid),
+            finance?api.all('orders',uid,'id,user_id,client_name,order_date,amount,status'):Promise.resolve([])
+          ]);
       if(token!==generation||uid!==owner())return;
       if(finance)CRMPaymentsCore.summarize(reportOrders,paymentResult.rows);
       entries=paymentResult.rows;correctionsAvailable=paymentResult.available;cashOrders=reportOrders;state='ready';
@@ -351,6 +356,7 @@
     }
   });
   $('cash-refresh').addEventListener('click',refresh);
+  $('finance-refresh').addEventListener('click',refresh);
   for(const id of ['finance-from','finance-to'])$(id).addEventListener('change',displayCash);
   document.querySelectorAll('[data-finance-period]').forEach(x=>x.addEventListener('click',displayCash));
   window.addEventListener('crm-auth',e=>{runtime=e.detail;reset();refresh();});

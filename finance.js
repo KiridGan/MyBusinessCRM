@@ -10,6 +10,8 @@
     equipment_expenses: 'id,user_id,equipment_id,expense_date,category,amount,accounting_mode'
   };
   let runtime = globalThis.CRMRuntime, generation = 0, snapshot = null, loading = false;
+  let pending = null;
+  const upgraded = new WeakSet();
   let loadError = '';
   const rubles = new Intl.NumberFormat('ru-RU');
   const date = d => d.split('-').reverse().join('.');
@@ -105,7 +107,8 @@
     }
     const period = from && to ? date(from) + ' – ' + date(to) : from ? 'с ' + date(from) : to ? 'по ' + date(to) : 'всё время';
     const {totals,completed,orderRows,machineRows,journalRows,undated} = report;
-    message('Период: '+period+(orderRows.length || journalRows.length ? '' : '. Нет записей.'));
+    message('Период: '+period+(orderRows.length || journalRows.length ? '' : '. Нет записей.')+
+      (snapshot.version===1?'':' Старая схема. Данные разделов могли измениться между запросами.'));
     $('finance-revenue').textContent = money(totals.revenue);
     $('finance-completed').textContent = 'Выполненных заказов: '+completed;
     $('finance-costs').textContent = money(totals.costs);
@@ -123,31 +126,62 @@
       journalRows.map(r=>[date(r.date),r.machine,r.category,r.amount]));
     $('finance-content').hidden = false;
   }
-  async function refresh() {
-    if (!canRead() || !visible() || loading) return;
-    const owner = runtime.user.id, token = ++generation;
+  async function load(store,owner,token) {
     loading = true;
     snapshot = null;
     loadError = '';
     render();
+    let legacy=false;
     try {
-      const api = CRMEquipmentCore.create(runtime.store);
+      const {data,error}=await store.client.rpc('crm_finance_snapshot',{}, {get:true});
+      if(token!==generation||runtime.user?.id!==owner||!visible())return;
+      if(!error){
+        upgraded.add(store);
+        const lists=['orders','equipment','links','contractors','expenses','payments'];
+        if(data?.version!==1||data.user_id!==owner||
+          lists.some(k=>!Array.isArray(data[k])||data[k].some(row=>row?.user_id!==owner))||
+          data.payments.some(p=>!Object.hasOwn(p,'correction')||
+            (p.correction!==null&&!p.correction?.reason?.trim())))throw Error('invalid-snapshot');
+        CRMFinanceCore.summarize(data);
+        CRMPaymentsCore.summarize(data.orders,data.payments);
+        snapshot=data;
+        return data;
+      }
+      if(error.code!=='PGRST202'||upgraded.has(store))throw error;
+      legacy=true;
+      const api = CRMEquipmentCore.create(store);
       const values = await Promise.all(Object.entries(fields).map(([table,cols]) => api.all(table,owner,cols)));
       if (token !== generation || runtime.user?.id !== owner || !visible()) return;
       const [orders,equipment,links,contractors,expenses] = values;
       snapshot = {orders,equipment,links,contractors,expenses};
+      return null;
     } catch (e) {
       if (token !== generation) return;
       const code = String(e?.code || '');
       loadError = code === 'PGRST301' || e?.status === 401 ?
         'Сессия истекла. Войдите заново через «Заказы».' :
         'Не удалось загрузить все данные. Сводка скрыта, чтобы не показать неполные итоги. Проверьте подключение и нажмите «Обновить».';
+      // Only a confirmed older schema can read the two panels independently.
+      if(legacy)return null;
+      throw e;
     } finally {
-      if (token === generation) { loading = false; render(); }
+      if (token === generation) { pending=null; loading = false; render(); }
     }
+  }
+  // Both panels join the same request. Never retain a completed request across writes.
+  function readReport(){
+    if(!canRead()||!visible())return Promise.reject(Error('report-inactive'));
+    if(!pending)pending=load(runtime.store,runtime.user.id,++generation);
+    return pending;
+  }
+  globalThis.CRMFinanceReport={read:readReport};
+  function refresh(){
+    if(!canRead()||!visible()||$('payment-dialog')?.open)return;
+    readReport().catch(()=>{}); // load already rendered the error
   }
   function clear() {
     generation++;
+    pending=null;
     loading = false;
     snapshot = null;
     loadError = '';

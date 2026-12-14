@@ -40,6 +40,7 @@ const rows={orders:[
     if(u.pathname==='/auth/v1/token')return respond(makeSession(req.postDataJSON().email?.startsWith('b@')?B:A));
     if(u.pathname==='/auth/v1/user')return respond(user(owner));
     if(u.pathname==='/auth/v1/logout')return respond({});
+    if(u.pathname==='/rest/v1/rpc/crm_finance_snapshot')return respond({code:'PGRST202'},404);
     if(u.pathname==='/rest/v1/rpc/crm_meter_snapshot')return failFleet
       ?respond({code:'503',message:'Meter unavailable'},503):respond({machines:owner===A?[{equipment_id:id(11),current_value:112}]:[],entries:[]});
     const table=u.pathname.split('/').pop(), list=rows[table];

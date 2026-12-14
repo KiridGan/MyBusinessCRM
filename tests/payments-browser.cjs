@@ -26,6 +26,7 @@ const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
  try{
   const c=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}});
   const p=await c.newPage(), requests=[], errors=[], mapRequests=[]; let failJournal=false, lostResponse=true, lostCorrection=true, legacy=true, tableExists=false;
+  let snapshotMode='missing',snapshots=0;
   p.on('pageerror',err=>errors.push(err.stack));
   await c.route('**/*',route=>{
    const req=route.request(),u=new URL(req.url());
@@ -39,6 +40,15 @@ const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
     if(u.pathname==='/auth/v1/token')return respond(session(req.postDataJSON().email.startsWith('other')?B:A));
     if(u.pathname==='/auth/v1/user')return respond(user(owner));
     if(u.pathname==='/auth/v1/logout')return respond({});
+    if(u.pathname==='/rest/v1/rpc/crm_finance_snapshot'){
+     assert.equal(req.method(),'GET');
+     if(snapshotMode==='missing')return respond({code:'PGRST202'},404);
+     snapshots++;
+     const mine=table=>rows[table].filter(r=>r.user_id===owner);
+     return respond({version:1,user_id:owner,orders:snapshotMode==='foreign'?rows.orders:mine('orders'),
+       equipment:mine('equipment'),links:mine('equipment_order_links'),expenses:mine('equipment_expenses'),
+       contractors:mine('order_contractors'),payments:mine('crm_order_payments').map(x=>({correction:null,...x}))});
+    }
     if(u.pathname==='/rest/v1/rpc/crm_meter_snapshot')return respond({machines:[],entries:[]});
     if(u.pathname==='/rest/v1/rpc/crm_void_order_payment'){
      const x=req.postDataJSON(), entry=rows.crm_order_payments.find(r=>r.id===x.p_payment_id&&r.user_id===owner);
@@ -187,8 +197,25 @@ const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
   await p.locator('#cash-status').getByText(/Неполные итоги/).waitFor();
   assert.equal(await p.locator('#cash-values').isVisible(),false);
   legacy=false;
+  snapshotMode='ready';
   await p.evaluate(()=>window.dispatchEvent(new Event('online')));
   await p.locator('#cash-values').waitFor();
+  assert.equal(snapshots,1);
+  snapshotMode='foreign';
+  await p.locator('#finance-refresh').click();
+  await p.locator('#cash-status').getByText(/Неполные итоги/).waitFor();
+  assert.equal(await p.locator('#finance-content').isVisible(),false);
+  snapshotMode='ready';
+  await p.locator('#cash-refresh').click();
+  await p.locator('#finance-content').waitFor();
+  snapshotMode='missing';
+  await p.locator('#cash-refresh').click();
+  await p.locator('#cash-status').getByText(/Неполные итоги/).waitFor();
+  assert.equal(await p.locator('#finance-content').isVisible(),false);
+  snapshotMode='ready';
+  await p.locator('#finance-refresh').click();
+  await p.locator('#cash-values').waitFor();
+  assert.equal(snapshots,4);
   await value('cash-net','2950₽');
   await p.getByText('Оплаты и возвраты за период',{exact:true}).click();
   await p.locator('#cash-entries').getByText('Ошибочная запись: Дублирующая запись').waitFor();

@@ -36,6 +36,7 @@ if(u.pathname==='/rest/v1/crm_order_payments')return respond({code:'PGRST205',me
     if(u.pathname==='/auth/v1/token')return respond(session(req.postDataJSON().email.startsWith('other')?B:A));
     if(u.pathname==='/auth/v1/user')return respond(user(owner));
     if(u.pathname==='/auth/v1/logout')return respond({});
+    if(u.pathname==='/rest/v1/rpc/crm_finance_snapshot')return respond({code:'PGRST202'},404);
     if(u.pathname==='/rest/v1/rpc/crm_meter_snapshot')return respond({machines:[],entries:[]});
     const list=rows[u.pathname.split('/').pop()];
     if(!list||req.method()!=='GET')throw Error('Unexpected request: '+u.pathname+' '+req.method());
