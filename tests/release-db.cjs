@@ -222,7 +222,7 @@ async function main(){
     await fresh.query('create policy accidental on orders for all to authenticated using(true) with check(true)');
     await access(fresh);
     console.log('PASS native PostgreSQL '+await scalar(admin,'show server_version')+' fresh + atomic upgrade, 13 populated tables, two archive restores, preflight negatives, inherited rights rollback, ACL/RLS A/B/anon, concurrent reports, stale edits, payments and km');
-    if(process.argv.includes('--finance-scale')){
+    if(process.argv.includes('--finance-scale')||process.argv.includes('--finance-pilot')){
       await admin.query('create database crm_scale');
       const scale=await connect('crm_scale');
       await auth(scale);

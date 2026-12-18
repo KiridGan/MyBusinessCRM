@@ -1,6 +1,11 @@
 // Opt in via node tests/release-db.cjs --finance-scale. Only the disposable cluster.
 const assert = require('node:assert/strict');
-const median = values => values.sort((a,b) => a-b)[1];
+function stats(values) {
+  const sorted = values.slice().sort((a,b) => a-b);
+  const n = sorted.length, middle = Math.floor(n/2);
+  const median = n%2 ? sorted[middle] : (sorted[middle-1]+sorted[middle])/2;
+  return {median,p95:sorted[Math.ceil(n*0.95)-1],max:sorted[n-1]};
+}
 
 async function sample(db, owner, size) {
   const start = performance.now();
@@ -21,7 +26,8 @@ async function sample(db, owner, size) {
   assert.equal(cash.period.net,BigInt(size/10)*3001n);
   assert.equal(cash.completedDue,BigInt(size/10)*7000n);
   assert.equal(cash.completedUnrecorded,BigInt(completed-size/10)*10001n);
-  return {bytes:Buffer.byteLength(payload),queryMs:received-start,parseMs:parsed-received,computeMs:done-parsed};
+  return {bytes:Buffer.byteLength(payload),queryMs:received-start,parseMs:parsed-received,
+    computeMs:done-parsed,totalMs:done-start};
 }
 
 module.exports = async function measure(db, actor, owner, other) {
@@ -31,7 +37,8 @@ module.exports = async function measure(db, actor, owner, other) {
   await actor(db,other);
   await db.query("insert into orders(client_name,order_date) values ('B',date '2025-01-01')");
   let first = 1;
-  for (const size of [1000,10000,100000]) {
+  const pilot = process.argv.includes('--finance-pilot');
+  for (const size of pilot ? [100,1000,10000] : [1000,10000,100000]) {
     await actor(db,owner);
     await db.query(`insert into public.orders(id,client_name,order_date,status,amount,expenses)
       select md5('scale-'||i)::uuid, 'Заказ '||i, date '2025-01-01'+(i%365),
@@ -43,12 +50,18 @@ module.exports = async function measure(db, actor, owner, other) {
     first=size+1;
     await db.query('reset role; analyze public.orders; analyze public.crm_order_payments');
     await actor(db,owner);
-    await sample(db,owner,size);
+    const firstRead=await sample(db,owner,size);
     const runs=[];
-    for(let i=0;i<3;i++) runs.push(await sample(db,owner,size));
-    const result = {orders:size};
+    for(let i=0;i<(pilot?30:3);i++) runs.push(await sample(db,owner,size));
+    const result = {orders:size,samples:runs.length};
+    if(pilot)result.firstMs=Number(firstRead.totalMs.toFixed(1));
     for (const key of Object.keys(runs[0])) {
-      result[key] = Number(median(runs.map(r=>r[key])).toFixed(1));
+      const {median,p95,max}=stats(runs.map(r=>r[key]));
+      result[key] = Number(median.toFixed(1));
+      if(pilot&&key==='totalMs'){
+        result.p95Ms=Number(p95.toFixed(1));
+        result.maxMs=Number(max.toFixed(1));
+      }
     }
     console.log('Synthetic local snapshot medians',JSON.stringify(result));
   }
