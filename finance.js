@@ -11,7 +11,6 @@
   };
   let runtime = globalThis.CRMRuntime, generation = 0, snapshot = null, loading = false;
   let pending = null;
-  const upgraded = new WeakSet();
   let loadError = '';
   const rubles = new Intl.NumberFormat('ru-RU');
   const date = d => d.split('-').reverse().join('.');
@@ -133,21 +132,14 @@
     render();
     let legacy=false;
     try {
-      const {data,error}=await store.client.rpc('crm_finance_snapshot',{}, {get:true});
+      const data=await CRMFinanceCore.readSnapshot(store,owner);
       if(token!==generation||runtime.user?.id!==owner||!visible())return;
-      if(!error){
-        upgraded.add(store);
-        const lists=['orders','equipment','links','contractors','expenses','payments'];
-        if(data?.version!==1||data.user_id!==owner||
-          lists.some(k=>!Array.isArray(data[k])||data[k].some(row=>row?.user_id!==owner))||
-          data.payments.some(p=>!Object.hasOwn(p,'correction')||
-            (p.correction!==null&&!p.correction?.reason?.trim())))throw Error('invalid-snapshot');
+      if(data){
         CRMFinanceCore.summarize(data);
         CRMPaymentsCore.summarize(data.orders,data.payments);
         snapshot=data;
         return data;
       }
-      if(error.code!=='PGRST202'||upgraded.has(store))throw error;
       legacy=true;
       const api = CRMEquipmentCore.create(store);
       const values = await Promise.all(Object.entries(fields).map(([table,cols]) => api.all(table,owner,cols)));

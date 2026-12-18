@@ -31,6 +31,29 @@
     }
     return map;
   }
+  // The home balance and the finance panels must agree about RPC availability.
+  // Remember capability only. Never cache a user's snapshot across refreshes.
+  const upgraded = new WeakSet();
+  const lists = ['orders','equipment','links','contractors','expenses','payments'];
+  const missingAmount = n => !['string','number'].includes(typeof n) || !String(n).trim();
+  async function readSnapshot(store, owner) {
+    if (!owner) throw Error('missing-owner');
+    const {data,error} = await store.client.rpc('crm_finance_snapshot', {}, {get:true});
+    if (error) {
+      if (error.code === 'PGRST202' && !upgraded.has(store)) return null;
+      throw error;
+    }
+    upgraded.add(store);
+    if (data?.version !== 1 || data.user_id !== owner ||
+        lists.some(k => !Array.isArray(data[k]) || data[k].some(row => row?.user_id !== owner)) ||
+        data.orders.some(o => !dated(o.order_date) || !o.status || missingAmount(o.expenses)) ||
+        ['orders','expenses','contractors','payments'].some(k => data[k].some(r => missingAmount(r.amount))) ||
+        data.payments.some(p => p.correction !== null &&
+          (typeof p.correction?.reason !== 'string' || !p.correction.reason.trim()))) {
+      throw Error('invalid-snapshot');
+    }
+    return data;
+  }
   function summarize({orders, equipment, links, contractors, expenses}, {from = '', to = ''} = {}) {
     if ((from && !dated(from)) || (to && !dated(to)) || (from && to && from > to)) {
       throw Error('finance-invalid-period');
@@ -84,5 +107,5 @@
       a.id === null ? 1 : b.id === null ? -1 : a.name.localeCompare(b.name, 'ru'));
     return {totals:finish(totals), orderRows:orderRows.sort(recentFirst), journalRows:journalRows.sort(recentFirst), machineRows, completed, undated};
   }
-  globalThis.CRMFinanceCore = {cents, split, summarize};
+  globalThis.CRMFinanceCore = {cents, split, summarize, readSnapshot};
 })();

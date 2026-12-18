@@ -26,7 +26,7 @@ const rows={orders:[
  const browser=await launchMockBrowser();
  try{
   const c=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844},timezoneId:'Asia/Novosibirsk'});
-  const p=await c.newPage(), requests=[], errors=[];let failCash=false,failFleet=false;
+  const p=await c.newPage(), requests=[], errors=[];let failCash=false,failFleet=false,atomic=false;
   p.on('pageerror',err=>errors.push(err.stack));
   await p.clock.setFixedTime(new Date(stamp));
   await c.route('**/*',route=>{
@@ -40,7 +40,15 @@ const rows={orders:[
     if(u.pathname==='/auth/v1/token')return respond(makeSession(req.postDataJSON().email?.startsWith('b@')?B:A));
     if(u.pathname==='/auth/v1/user')return respond(user(owner));
     if(u.pathname==='/auth/v1/logout')return respond({});
-    if(u.pathname==='/rest/v1/rpc/crm_finance_snapshot')return respond({code:'PGRST202'},404);
+    if(u.pathname==='/rest/v1/rpc/crm_finance_snapshot'){
+      if(!atomic)return respond({code:'PGRST202'},404);
+      assert.equal(req.method(),'GET');
+      // The independent visits response still has the old price.
+      const mine=k=>rows[k].filter(row=>row.user_id===owner);
+      return respond({version:1,user_id:owner,equipment:mine('equipment'),expenses:[],contractors:[],
+        links:mine('equipment_order_links'),payments:mine('crm_order_payments'),
+        orders:mine('orders').map(o=>o.id===id(5)?{...o,amount:'10005.01'}:o)});
+    }
     if(u.pathname==='/rest/v1/rpc/crm_meter_snapshot')return failFleet
       ?respond({code:'503',message:'Meter unavailable'},503):respond({machines:owner===A?[{equipment_id:id(11),current_value:112}]:[],entries:[]});
     const table=u.pathname.split('/').pop(), list=rows[table];
@@ -79,6 +87,7 @@ const rows={orders:[
   assert.equal(await v.locator('li').count(),2);
   await cash.locator('.work-number').waitFor();
   assert.equal((await cash.locator('.work-number').textContent()).replace(/\s/g,''),'7000₽');
+  assert.match(await cash.textContent(),/раздельно/);
   assert.match(await cash.textContent(),/Нужно сверить: 1/);
   await svc.getByText('ТО просрочено',{exact:true}).waitFor();
   assert.equal(await p.locator('body').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(243, 246, 248)');
@@ -101,6 +110,14 @@ const rows={orders:[
   await v.getByText('Котлован под септик').waitFor();
   assert.equal(await cash.locator('.work-number').count(),0);
   failCash=false;failFleet=false;await button('Обновить').click();await cash.locator('.work-number').waitFor();
+  atomic=true;failCash=true;await button('Обновить').click();
+  await cash.locator('.work-number').waitFor();
+  assert.equal((await cash.locator('.work-number').textContent()).replace(/\s/g,''),'7005,01₽');
+  assert.doesNotMatch(await cash.textContent(),/раздельно/);
+  atomic=false;failCash=false;await button('Обновить').click();
+  await cash.getByText(/Данные не загрузились/).waitFor();
+  assert.equal(await cash.locator('.work-number').count(),0);
+  atomic=true;
   for(const [name,hash] of [['К финансам','#finance'],['К технике','#equipment'],['К заказам','#orders']]){
     await p.getByRole('link',{name}).click();
     assert.equal(await p.evaluate(()=>location.hash),hash);

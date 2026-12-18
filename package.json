@@ -11,7 +11,7 @@
     "test:finance": "node tests/finance-core.cjs && node tests/finance-browser.cjs",
     "test:payments": "node tests/payments-core.cjs && node tests/payments-db.cjs && node tests/payments-browser.cjs",
     "test:schedule": "node tests/schedule-core.cjs && node tests/schedule-db.cjs && node tests/schedule-browser.cjs",
-    "test:home": "node tests/home-browser.cjs",
+    "test:home": "node --test tests/snapshot.cjs && node tests/home-browser.cjs",
     "serve:test": "node scripts/serve-test.mjs",
     "test:release": "node tests/cloud-guard.cjs && node tests/release-db.cjs",
     "test:supabase": "node scripts/test-supabase.cjs",

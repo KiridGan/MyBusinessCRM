@@ -18,5 +18,14 @@
    }).filter(m=>m.level!=='ok').sort((a,b)=>Number(b.level==='due')-Number(a.level==='due')||a.machine.name.localeCompare(b.machine.name,'ru'));
    return {flagged,planned:planned.length,active:active.length};
  }
- globalThis.CRMHomeCore={visits,service};
+ async function balance(store, owner, legacy) {
+   const snapshot=await CRMFinanceCore.readSnapshot(store,owner);
+   if(snapshot)return {report:CRMPaymentsCore.summarize(snapshot.orders,snapshot.payments),legacy:false};
+   const [orders,payments]=await legacy();
+   if([...orders,...payments].some(r=>r.user_id!==owner) ||
+      payments.some(p=>p.correction!==null &&
+        (typeof p.correction?.reason!=='string'||!p.correction.reason.trim())))throw Error('incomplete-payments');
+   return {report:CRMPaymentsCore.summarize(orders,payments),legacy:true};
+ }
+ globalThis.CRMHomeCore={visits,service,balance};
 })();
