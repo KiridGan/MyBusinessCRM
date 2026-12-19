@@ -18,7 +18,20 @@
    }).filter(m=>m.level!=='ok').sort((a,b)=>Number(b.level==='due')-Number(a.level==='due')||a.machine.name.localeCompare(b.machine.name,'ru'));
    return {flagged,planned:planned.length,active:active.length};
  }
+ const compact=new WeakSet();
  async function balance(store, owner, legacy) {
+   if(!owner)throw Error('missing-owner');
+   const {data,error}=await store.client.rpc('crm_home_balance',{},{get:true});
+   if(!error){
+     compact.add(store);
+     const valid=(amount,count)=>typeof amount==='string'&&/^(0|[1-9]\d*)$/.test(amount)&&
+       Number.isSafeInteger(count)&&count>=0&&(amount==='0')===(count===0)&&BigInt(amount)>=BigInt(count);
+     if(data?.version!==1||data.user_id!==owner||!valid(data.due_cents,data.open_orders)||
+         !valid(data.unrecorded_cents,data.unchecked))throw Error('invalid-balance');
+     return {report:{completedDue:BigInt(data.due_cents),completedOpen:data.open_orders,
+       completedUnrecorded:BigInt(data.unrecorded_cents),unrecordedCount:data.unchecked},legacy:false};
+   }
+   if(error.code!=='PGRST202'||compact.has(store))throw error;
    const snapshot=await CRMFinanceCore.readSnapshot(store,owner);
    if(snapshot)return {report:CRMPaymentsCore.summarize(snapshot.orders,snapshot.payments),legacy:false};
    const [orders,payments]=await legacy();

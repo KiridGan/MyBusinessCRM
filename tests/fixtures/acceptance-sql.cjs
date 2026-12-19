@@ -6,7 +6,7 @@ const {run}=require('../../scripts/test-supabase.cjs');
 const project='ojwczpkaubyiiafrfzwb';
 const tables=new Set(['orders','equipment','equipment_order_links','equipment_expenses',
   'order_contractors','crm_order_payment_voids']);
-const functions=new Set(['crm_finance_snapshot','crm_meter_snapshot','crm_create_order_for_machine',
+const functions=new Set(['crm_write_at_revision','crm_home_balance','crm_finance_snapshot','crm_meter_snapshot','crm_create_order_for_machine',
   'crm_delete_order_at_revision','crm_meter_confirm','crm_record_order_payment','crm_void_order_payment']);
 function identifier(key){
   assert.match(key,/^[a-z][a-z0-9_]*$/);
@@ -118,5 +118,5 @@ module.exports=async function trial(connect,actor,A,B){
   assert.equal(mutations,before);
   assert.equal(sessions.size,0);
   assert.ok(id);
-  console.log('PASS local trial: two owners, two A sessions, anon, 7 SQL RPC, agenda, service, meters, CAS, refunds, correction, lost confirmation, amounts, logout, nonempty rerun blocked');
+  console.log('PASS local trial: two owners, two A sessions, anon, 9 SQL RPC, agenda, service, meters, CAS, refunds, correction, lost confirmation, amounts, logout, nonempty rerun blocked');
 };

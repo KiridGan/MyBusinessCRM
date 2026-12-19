@@ -119,7 +119,17 @@ async function exercise(request,a,b,a2){
   await blocked(b,target,'DELETE');
   await blocked(a,target,'PATCH',{user_id:b.user.id});
 
-  const edit=(s,rev,changes)=>must(s,target+'&crm_revision=eq.'+rev,'PATCH',changes);
+  const write='crm_write_at_revision';
+  const mutation=(revision,changes)=>({p_table:'orders',p_id:id,p_equipment_id:null,
+    p_expected_revision:revision,p_action:'update',p_changes:changes});
+  const edit=(s,rev,changes)=>must(s,rpc+write,'POST',mutation(rev,changes));
+  await blocked(a,target,'PATCH',{comment:'No revision'});
+  await blocked(a,target,'DELETE');
+  await blocked(null,rpc+write,'POST',mutation(initial.crm_revision,{amount:1}));
+  await blocked(null,rpc+'crm_home_balance');
+  await expectError(a,write,mutation(null,{amount:1}),'22023');
+  await expectError(a,write,mutation(initial.crm_revision,{user_id:b.user.id}),'22023');
+  check((await edit(b,initial.crm_revision,{amount:1})).length===0,'foreign revision');
   const pendingEdits=await Promise.allSettled(devices.map((s,i)=>edit(s,initial.crm_revision,{comment:'Synthetic '+i})));
   check(pendingEdits.every(x=>x.status==='fulfilled'),'edit confirmation');
   const edits=pendingEdits.map(x=>x.value);
@@ -135,7 +145,12 @@ async function exercise(request,a,b,a2){
   const linkPath=links+'&order_id=eq.'+id+'&equipment_id=eq.'+km;
   const link=await one(a,linkPath);
   check(isID(link.crm_revision),'link version');
-  await one(a,linkPath+'&crm_revision=eq.'+link.crm_revision,'PATCH',{work_distance:'13.50',work_hours:1});
+  await blocked(a,linkPath,'PATCH',{work_hours:2});
+  const linkEdit={...mutation(link.crm_revision,{work_distance:'13.50',work_hours:1}),
+    p_table:'equipment_order_links',p_equipment_id:km};
+  const revised=await one(a,rpc+write,'POST',linkEdit);
+  check(revised.crm_revision!==link.crm_revision,'link edited');
+  check(!(await must(a2,rpc+write,'POST',{...linkEdit,p_action:'delete',p_changes:{}})).length,'stale unlink');
   await one(a,links,'POST',{order_id:id,equipment_id:hours,work_distance:10,work_hours:'5.25'});
   await expectError(a2,remove,{p_order_id:id,p_expected_revision:winner.crm_revision},'P0001');
   check((await edit(a2,winner.crm_revision,{amount:1})).length===0,'stale after link');
@@ -185,6 +200,11 @@ async function exercise(request,a,b,a2){
     const cash=CRMPaymentsCore.summarize(f.orders,f.payments);
     check(totals.profit===8950n&&totals.costs===1051n&&cash.period.net===2501n&&
       cash.completedDue===7500n&&cash.completedUnrecorded===0n,'kopecks and debt');
+  }
+  for(const s of [...devices,b]){
+    const balance=await CRMHomeCore.balance(store(s),s.user.id,()=>{throw new CheckFailed('legacy read');});
+    check(balance.report.completedDue===(s===b?0n:7500n)&&balance.report.completedOpen===(s===b?0:1)&&
+      !balance.report.unrecordedCount,'server balance');
   }
   const empty=await report(b);
   check(['orders','equipment','links','contractors','expenses','payments'].every(k=>!empty[k].length)&&

@@ -224,13 +224,44 @@ async function main(){
     console.log('PASS native PostgreSQL '+await scalar(admin,'show server_version')+' fresh + atomic upgrade, 13 populated tables, two archive restores, preflight negatives, inherited rights rollback, ACL/RLS A/B/anon, concurrent reports, stale edits, payments and km');
     await admin.query('create database crm_acceptance');
     const trial=await connect('crm_acceptance');
-    await auth(trial);await trial.query(compile('fresh'));
+    const {ownerChecks,restrictedInstaller,balanceChecks}=require('./fixtures/revision-api.cjs');
+    const stage=compile('hardening');
+    await restored.query('create role inherited_editor;grant update(comment) on public.orders to inherited_editor;grant inherited_editor to authenticated');
+    await assert.rejects(restored.query(stage),{code:'55000'});
+    await restored.query('rollback;revoke inherited_editor from authenticated');
+    assert.equal(await scalar(restored,"select to_regrole('crm_revision_writer') is null"),true);
+    await restored.query('create policy hold_updates on orders as restrictive for update to authenticated using(false)');
+    await restrictedInstaller(restored);
+    await restored.query(stage.replace(/commit;\s*$/,''));
+    await actor(restored,A);
+    assert.deepEqual(await scalar(restored,"select public.crm_write_at_revision('orders',id,null,crm_revision,'update','{\"amount\":1}') from public.orders limit 1"),[]);
+    await restored.query('rollback;reset role');
+    await auth(trial);await trial.query(compile('fresh-secure'));
     await require('./fixtures/acceptance-sql.cjs')(connect,actor,A,B);
+    const secure=path.join(dir,'secured');
+    await admin.query('create database crm_restore_secure');
+    const copy=await connect('crm_restore_secure');
+    await auth(copy);
+    archive('backup',dir,'crm_acceptance',secure);
+    // Simulate a clean target cluster where the archive's original role is absent.
+    // The source database retains its role OID. No API credentials are copied.
+    await admin.query('alter role crm_revision_writer rename to source_writer');
+    assert.throws(()=>archive('restore',dir,'crm_restore_secure',secure),/pg_restore failed/);
+    await copy.query(`create role crm_revision_writer nologin noinherit nobypassrls;
+      grant authenticated to crm_revision_writer with inherit true, set false;
+      grant usage on schema public to crm_revision_writer`);
+    archive('restore',dir,'crm_restore_secure',secure);
+    assert.deepEqual(await rows(copy),await rows(trial));
+    await ownerChecks(copy,actor,A,B);
+    await balanceChecks(copy,await connect('crm_restore_secure'),actor,A);
+    console.log('PASS compact balance vs snapshot: full refund, void, zero, excess, cancelled, concurrent price and payment');
+    console.log('PASS restricted installer, inherited column rollback, restrictive policy, restored definer owners, stale/foreign edits, direct DML denied on 5 tables');
     if(process.argv.includes('--finance-scale')||process.argv.includes('--finance-pilot')){
       await admin.query('create database crm_scale');
       const scale=await connect('crm_scale');
       await auth(scale);
       await scale.query(compile('fresh'));
+      await scale.query(read(require('../scripts/schema-plan.cjs').hardening[1]));
       await require('./finance-scale.cjs')(scale,actor,A,B);
     }
   }finally{

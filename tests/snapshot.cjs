@@ -11,6 +11,7 @@ function fixture() {
   const snapshot = {version:1,user_id:'A',orders:[{...order}],equipment:[],expenses:[],links:[],contractors:[],
     payments:[{...paid},{...paid,id:'x',correction:{reason:'Дубль'}}]};
   const store = {client:{rpc:async (name,args,options)=>{
+    if(name==='crm_home_balance')return missing();
     assert.equal(name,'crm_finance_snapshot');
     assert.deepEqual(args,{});
     assert.equal(options.get,true);
@@ -73,4 +74,20 @@ for(const [label,change] of Object.entries({
   const {store,snapshot}=fixture();
   change(snapshot);
   await assert.rejects(CRMHomeCore.balance(store,'A',never),/invalid-snapshot/);
+});
+
+test('Краткая сводка не запрашивает полный снимок и сохраняет большие суммы',async()=>{
+  const {store}=fixture();
+  const data={version:1,user_id:'A',due_cents:'9007199254740993',open_orders:4,unrecorded_cents:'1',unchecked:1};
+  store.client.rpc=async(name,args,options)=>{
+    assert.equal(name,'crm_home_balance');
+    assert.equal(options.get,true);
+    return {data};
+  };
+  assert.equal((await CRMHomeCore.balance(store,'A',never)).report.completedDue,9007199254740993n);
+  await assert.rejects(CRMHomeCore.balance(store,'B',never),/invalid-balance/);
+  data.due_cents='100.01';
+  await assert.rejects(CRMHomeCore.balance(store,'A',never),/invalid-balance/);
+  store.client.rpc=missing;
+  await assert.rejects(CRMHomeCore.balance(store,'A',never),{code:'PGRST202'});
 });

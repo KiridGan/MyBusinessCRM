@@ -26,7 +26,7 @@ const rows={orders:[
  const browser=await launchMockBrowser();
  try{
   const c=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844},timezoneId:'Asia/Novosibirsk'});
-  const p=await c.newPage(), requests=[], errors=[];let failCash=false,failFleet=false,atomic=false;
+  const p=await c.newPage(), requests=[], errors=[];let failCash=false,failFleet=false,atomic=false,compact=false;
   p.on('pageerror',err=>errors.push(err.stack));
   await p.clock.setFixedTime(new Date(stamp));
   await c.route('**/*',route=>{
@@ -40,6 +40,12 @@ const rows={orders:[
     if(u.pathname==='/auth/v1/token')return respond(makeSession(req.postDataJSON().email?.startsWith('b@')?B:A));
     if(u.pathname==='/auth/v1/user')return respond(user(owner));
     if(u.pathname==='/auth/v1/logout')return respond({});
+    if(u.pathname==='/rest/v1/rpc/crm_home_balance'){
+      if(!compact)return respond({code:'PGRST202'},404);
+      assert.equal(req.method(),'GET');
+      return respond({version:1,user_id:owner,due_cents:owner===A?'700501':'0',
+        open_orders:owner===A?1:0,unrecorded_cents:'0',unchecked:0});
+    }
     if(u.pathname==='/rest/v1/rpc/crm_finance_snapshot'){
       if(!atomic)return respond({code:'PGRST202'},404);
       assert.equal(req.method(),'GET');
@@ -117,6 +123,13 @@ const rows={orders:[
   atomic=false;failCash=false;await button('Обновить').click();
   await cash.getByText(/Данные не загрузились/).waitFor();
   assert.equal(await cash.locator('.work-number').count(),0);
+  compact=true;
+  const start=requests.length;
+  await p.setViewportSize({width:320,height:844});
+  await button('Обновить').click();
+  await cash.locator('.work-number').waitFor();
+  assert.equal((await cash.locator('.work-number').textContent()).replace(/\s/g,''),'7005,01₽');
+  assert.equal(requests.slice(start).some(([,p])=>p.endsWith('/crm_finance_snapshot')),false);
   atomic=true;
   for(const [name,hash] of [['К финансам','#finance'],['К технике','#equipment'],['К заказам','#orders']]){
     await p.getByRole('link',{name}).click();
