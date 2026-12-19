@@ -18,6 +18,29 @@ function fromRow(r){const o={id:r.id,client:r.client_name,phone:r.phone??'',date
 if(!UUID.test(o.id)||!valid(o))throw Error('schema-mismatch');return o}
 function same(a,b){return FIELDS.every(k=>a[k]===b[k])&&planned(a).every((v,i)=>v===planned(b)[i])}
 function message(e){if(e?.message==='order-page-changed')return 'Список изменился во время загрузки. Обновите заказы повторно.';const code=String(e?.code||'');if(e?.message==='revision-unavailable')return 'Для безопасного изменения облачного заказа требуется обновление схемы Supabase. Введённые поля остались в форме.';if(e?.message==='order-conflict')return 'Заказ изменился на другом устройстве или стал недоступен. Введённые поля остались в форме.';if(e?.message==='delete-conflict')return 'Заказ изменился или стал недоступен. Обновите список и проверьте карточку перед удалением.';if(e?.message==='Machine unavailable')return 'Машина больше недоступна. Новый заказ не создан. Выбери другую машину или сохрани без привязки.';if(e?.message==='schedule-unavailable')return 'График пока не подключён. Обновите список заказов и попробуйте снова.';if(e?.message?.startsWith('Meter would be negative'))return 'Изменение дало бы отрицательное показание счётчика. Сверьте фактические показания техники и выполните корректировку; заказ не изменён.';if(code==='40001'||code==='40P01')return 'Заказ одновременно изменялся в другом окне. Операция отменена целиком; повторите сохранение. Введённые поля остались в форме.';if(['23503','23001'].includes(code)&&/crm_order_payments|order_balance/i.test(String(e?.message||'')+' '+String(e?.details||'')))return 'Заказ нельзя удалить: у него есть история оплат. Отмените заказ и при необходимости внесите фактический возврат.';if(['23503','23001'].includes(code))return 'Есть связанные записи техники. Сначала откройте «Техника», уберите все привязки заказа к машинам и связанные записи журнала. История не удалена.';if(e?.message==='schema-mismatch')return 'Структура заказов в Supabase отличается от ожидаемой. Проверьте типы полей, суммы и значения статусов по инструкции docs/SUPABASE.md. Данные не изменены.';if(e?.message==='session-changed')return 'Аккаунт изменился. Откройте заказ заново.';if(e?.message==='invalid-data')return 'Проверьте поля заказа и тип идентификаторов: ожидается UUID.';if(['PGRST116','42501'].includes(code))return 'Заказ недоступен или изменение запрещено. Обновите список и проверьте RLS-политики для вашего пользователя.';if(code==='23514')return 'Проверьте поля и статус заказа. Расходы нельзя уменьшить ниже уже внесённой детализации журнала техники. Сначала исправьте связанные записи.';if(['42P01','42703','PGRST204','PGRST205','22P02','23514'].includes(code))return 'Таблица orders, типы полей или статусы не соответствуют настройкам CRM. Проверьте docs/SUPABASE.md.';if(code==='23505')return 'Заказ с этим идентификатором уже существует. Обновите список; повторный заказ не создан.';if(e?.status===401||code==='PGRST301'||code==='refresh_token_not_found'||code==='refresh_token_already_used')return 'Сессия истекла. Войдите заново; несохранённые изменения не отправлены.';if(code==='invalid_credentials')return 'Неверный email или пароль.';if(code==='email_not_confirmed')return 'Email не подтверждён. Проверьте пользователя в Supabase Authentication.';if(e?.status===429)return 'Слишком много попыток. Подождите немного и повторите.';return 'Не удалось связаться с Supabase или выполнить запрос. Проверьте интернет, адрес проекта, Publishable key и RLS. Изменения не подтверждены; форму можно отправить повторно.'}
+// A missing RPC permits the previous revision-filtered API only before discovery.
+// Never replay a failed request via another transport.
+const versioned=new WeakSet();
+async function writeAtRevision(client,table,row,action,changes,legacy){
+ const link=table==='equipment_order_links';
+ const id=link?row.order_id:row.id;
+ const {data,error}=await client.rpc('crm_write_at_revision',{
+   p_table:table,p_id:id,p_equipment_id:link?row.equipment_id:null,
+   p_expected_revision:row.crm_revision,p_action:action,p_changes:changes
+ });
+ if(error){
+   if(error.code==='PGRST202'&&!versioned.has(client))return legacy();
+   throw error;
+ }
+ versioned.add(client);
+ if(!Array.isArray(data)||data.length>1)throw Error('schema-mismatch');
+ if(!data.length)return {error:{code:'PGRST116'}};
+ const saved=data[0];
+ if(saved?.user_id!==row.user_id||!UUID.test(saved.crm_revision)||
+    (link?saved.order_id!==id||saved.equipment_id!==row.equipment_id:saved.id!==id)||
+    (action==='update')===(saved.crm_revision===row.crm_revision))throw Error('schema-mismatch');
+ return {data:saved};
+}
 async function create(config){
  const settings=await CRMEnvironment.resolve(config);
  if(settings.mode==='local')return settings;
@@ -77,8 +100,9 @@ async function create(config){
      const previous=toRow(original,userId,agenda===true);
      const changes=Object.fromEntries(Object.entries(row).filter(([key,value])=>value!==previous[key]));
      if(Object.keys(changes).length){
-       const {data,error}=await table().update(changes).eq('id',o.id).eq('user_id',userId)
-         .eq('crm_revision',original.revision).select(columns()).single();
+       const {data,error}=await writeAtRevision(client,'orders',{...row,crm_revision:original.revision},
+         'update',changes,()=>table().update(changes).eq('id',o.id).eq('user_id',userId)
+           .eq('crm_revision',original.revision).select(columns()).single());
        if(!error)return fromRow(data);
        if(error.code!=='PGRST116')throw error;
      }
@@ -112,5 +136,5 @@ async function create(config){
  return {mode:'cloud',client,all,get,save,remove,ordersKey,importAllowed,importLedgerPrefix,
    ...(importAllowed?{importOne,migrationId}:{}),scheduleAvailable:()=>agenda===true};
 }
-globalThis.CRMCloud={isRevision:value=>UUID.test(value),create,toRow,fromRow,valid,same,message,STATUSES,FIELDS};
+globalThis.CRMCloud={writeAtRevision,isRevision:value=>UUID.test(value),create,toRow,fromRow,valid,same,message,STATUSES,FIELDS};
 })();

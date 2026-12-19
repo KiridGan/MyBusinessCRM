@@ -60,9 +60,15 @@ function rowKey(query,table,row){
     ? owned.eq('order_id',row.order_id).eq('equipment_id',row.equipment_id)
     : owned.eq('id',row.id);
 }
-function revision(query,original){
+function write(table,original,action,changes){
   if(!CRMCloud.isRevision(original?.crm_revision))throw Error('revision-unavailable');
-  return query.eq('crm_revision',original.crm_revision);
+  return CRMCloud.writeAtRevision(client,table,original,action,changes,()=>{
+    const source=client.from(table);
+    const query=action==='delete'?source.delete():source.update(changes);
+    const selected=rowKey(query,table,original).eq('crm_revision',original.crm_revision).select('*');
+    if(action==='update')return selected.single();
+    return selected.then(({data,error})=>error?{error}:data?.length===1?{data:data[0]}:{error:{code:'PGRST116'}});
+  });
 }
 async function save(table,row,original=null){
   const matches=(value,expected)=>value===expected||
@@ -72,8 +78,7 @@ async function save(table,row,original=null){
     : row;
   let result;
   if(original){
-    const query=revision(rowKey(client.from(table).update(changes),table,row),original);
-    if(Object.keys(changes).length)result=await query.select('*').single();
+    if(Object.keys(changes).length)result=await write(table,original,'update',changes);
     if(result&&!result.error)return result.data;
     if(result?.error&&result.error.code!=='PGRST116')throw result.error;
   }else{
@@ -87,9 +92,9 @@ async function save(table,row,original=null){
   throw result.error;
 }
 async function remove(table,original){
-  const query=revision(rowKey(client.from(table).delete(),table,original),original);
-  const data=check(await query.select('*'));
-  if(!data?.length)throw Error('row-conflict');
+  const result=await write(table,original,'delete',{});
+  if(result.error?.code==='PGRST116')throw Error('row-conflict');
+  check(result);
 }
 return {all,save,remove,link:row=>save('equipment_order_links',row)}}
 globalThis.CRMEquipmentCore={TYPES,CATEGORIES,statistics,reminder,error,create};

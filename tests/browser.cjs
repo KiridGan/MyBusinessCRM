@@ -23,6 +23,17 @@ if(url.pathname==='/auth/v1/token'){const body=req.postDataJSON();if(url.searchP
 const owner=[A,B].find(id=>req.headers().authorization===`Bearer ${token(id)}`);
 if(!owner)return respond({code:'PGRST301',message:'Unrecognized mock session'},401);
 if(url.pathname==='/auth/v1/user')return respond(user(owner));if(url.pathname==='/auth/v1/logout')return respond({});
+if(url.pathname==='/rest/v1/rpc/crm_write_at_revision'){
+  const {p_table,p_action,p_id:id,p_equipment_id,p_expected_revision:expected,p_changes}=req.postDataJSON();
+  assert.equal(p_table,'orders');assert.equal(p_action,'update');assert.equal(p_equipment_id,null);
+  if(deny)return respond({code:'42501'},403);
+  if(failSave)return respond({code:'503'},503);
+  const old=rows.get(id);
+  if(old?.user_id!==owner||old.crm_revision!==expected)return respond([]);
+  rows.set(id,reviseMockRow(old,p_changes));
+  if(dropAfterSave){dropAfterSave=false;return route.abort('failed')}
+  return respond([rows.get(id)]);
+}
 if(url.pathname==='/rest/v1/rpc/crm_delete_order_at_revision'){
   const {p_order_id:id,p_expected_revision:expected}=req.postDataJSON();
   const row=rows.get(id);
@@ -38,7 +49,7 @@ if(req.method()==='GET'){const single=(req.headers().accept||'').includes('objec
 if(deny)return respond({code:'42501',message:'RLS violation'},403);
 if(failSave)return respond({code:'503',message:'Unavailable'},503);
 if(req.method()==='POST'){const body=req.postDataJSON();assert.equal(body.user_id,owner);if(rows.has(body.id)&&!req.headers().prefer?.includes('ignore-duplicates'))return respond({code:'23505',message:'duplicate'},409);if(!rows.has(body.id))rows.set(body.id,reviseMockRow({created_at:'2026-10-28T00:00:00Z',...body}));if(dropAfterSave){dropAfterSave=false;return route.abort('failed')}const saved=rows.get(body.id);return respond((req.headers().accept||'').includes('object+json')?saved:[saved],201)}
-if(req.method()==='PATCH'){const body=req.postDataJSON();assert.ok(url.searchParams.get('crm_revision'));for(const row of found)rows.set(row.id,reviseMockRow(row,body));if(!found.length)return respond({code:'PGRST116'},406);if(dropAfterSave){dropAfterSave=false;return route.abort('failed')}return respond(rows.get(found[0].id))}
+if(req.method()==='PATCH')throw Error('direct PATCH');
 }throw Error('Unexpected API request '+url.href)}
 if(url.origin==='https://crm.test'){let name=decodeURIComponent(url.pathname.replace(/^\/MyBusinessCRM\//,''));if(!name||name==='index.html')name='index.html';if(name==='config.js')return route.fulfill({contentType:'text/javascript',body:`window.CRM_CONFIG={supabaseUrl:${JSON.stringify(PROJECT)},supabasePublishableKey:${JSON.stringify(secret?'sb_secret_FORBIDDEN':local?'':'sb_publishable_TESTONLY')}};`});const file=path.join(root,name);if(!file.startsWith(root+path.sep)||!fs.existsSync(file))return route.fulfill({status:404,body:''});return route.fulfill({contentType:name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html; charset=utf-8',body:readAsset(file,'https://crm.test',PROJECT,'/MyBusinessCRM/')})}
 return blockUnexpectedRequest(route)});
@@ -174,15 +185,15 @@ legacyRevision=true;
 t=await setup();await login(t.page,'other@example.test');
 await t.page.getByRole('button',{name:'Редактировать',exact:true}).first().click();
 await t.page.locator('[name=comment]').fill('Проверка старой схемы');
-const writes=requests.filter(r=>r.method==='PATCH').length;
+const writes=requests.filter(r=>r.method==='POST'&&r.url.endsWith('/rpc/crm_write_at_revision')).length;
 await submit(t.page);await t.page.getByText(/требуется обновление схемы Supabase/).waitFor();
-assert.equal(requests.filter(r=>r.method==='PATCH').length,writes);
+assert.equal(requests.filter(r=>r.method==='POST'&&r.url.endsWith('/rpc/crm_write_at_revision')).length,writes);
 assert.equal(await t.page.locator('[name=comment]').inputValue(),'Проверка старой схемы');
 legacyRevision=false;
 await t.page.locator('#cancel-order').click();
 await t.page.locator('#reload-orders').click();
 await t.page.waitForFunction(()=>!!CRMRuntime.getOrders()[0]?.revision);
-assert.equal(requests.filter(r=>r.method==='PATCH').length,writes);
+assert.equal(requests.filter(r=>r.method==='POST'&&r.url.endsWith('/rpc/crm_write_at_revision')).length,writes);
 await t.context.close();
 console.log('PASS order revisions: two-device conflict, draft comparison, stale deletion, lost update confirmation and legacy read compatibility.');
 console.log('PASS: real SDK mocked HTTP — login errors, Auth/session restore+refresh, cloud CRUD, RLS error, failed/lost response retries, profit, filters, mobile, two devices, account isolation, backup+idempotent migration, unchanged local source, local fallback, secret-key rejection.');

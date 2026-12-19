@@ -31,6 +31,7 @@ const rows={orders:[
    if(u.origin===api){
     requests.push([req.method(),u.pathname,req.postDataJSON()]);
     if(req.method()==='OPTIONS')return respond({});
+    if(u.pathname==='/rest/v1/rpc/crm_write_at_revision')return respond({code:'PGRST202'},404);
     const encoded=req.headers().authorization?.split('.')[1];
     let owner=A;if(encoded){try{owner=JSON.parse(Buffer.from(encoded,'base64url').toString()).sub||A;}catch{}}
     if(u.pathname==='/auth/v1/token')return respond(makeSession(req.postDataJSON().email?.startsWith('b@')?B:A));
