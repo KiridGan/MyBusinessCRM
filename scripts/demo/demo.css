@@ -1,0 +1,21 @@
+#demo-open{background:var(--accent-soft);color:var(--accent);border:1px solid #aecec9;padding:9px 14px;border-radius:22px;font:inherit;font-weight:650;cursor:pointer}
+#demo-open::after{content:" ▾"}
+#demo-options{color:var(--ink);background:white;max-width:min(420px,94vw);padding:24px;border:0;border-radius:16px}
+#demo-options::backdrop{background:#152d3d80}
+#demo-options h2{margin:0 0 12px}
+#demo-options p{font-size:14px;color:var(--muted)}
+#demo-options button{display:block;width:100%;margin-top:10px}
+#demo-options [data-owner]{text-align:left}
+#demo-options strong{display:block;font-size:16px}
+#demo-options small{display:block;font-weight:400;margin-top:3px}
+#login-email{max-width:100%;width:100%;font-size:16px;padding:10px;border-radius:8px}
+@media(max-width:760px){
+  header{height:52px;gap:8px}
+  #demo-open{font-size:12px;padding:7px 10px;flex-shrink:0}
+  #breadcrumb{overflow-wrap:anywhere}
+  nav button{min-width:0}
+}
+@media(max-width:380px){
+  #breadcrumb{max-width:125px}
+  nav button{padding-inline:3px;gap:3px;font-size:12px}
+}
