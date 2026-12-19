@@ -94,7 +94,9 @@ function render(){
     for(const o of dayOrders){
       const ids=orderLinks.get(o.id)||[];
       const tile=el('article',undefined,'agenda-order');
-      tile.append(el('strong',o.client),el('span',label(o)+' · '+o.status,'agenda-meta'),
+      tile.append(el('strong',o.client));
+      if(o.work)tile.append(el('span',o.work,'agenda-meta'));
+      tile.append(el('span',label(o)+' · '+o.status,'agenda-meta'),
         button('Открыть заказ',()=>runtime.openOrder(o.id)));
       for(const mid of ids.length?ids:[null]){
         const m=idx.get(mid), row=el('div',undefined,'agenda-machine');

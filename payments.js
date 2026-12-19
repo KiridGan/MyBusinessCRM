@@ -79,6 +79,7 @@
       }
       tr.append(op,el('td',methods[x.method]||'—'),amount);
       if(!includeOrder)tr.append(el('td',x.note||'—'));
+      Array.from(tr.cells).forEach((cell,index)=>{cell.dataset.label=columns[index];});
       tbody.append(tr);
     }
     t.append(thead,tbody);sc.append(t);box.append(sc);

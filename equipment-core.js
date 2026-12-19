@@ -31,6 +31,12 @@ function statistics(machineId,machinesExpenses,orders,links,from,to,contractors=
     expenses:rubles(orderCosts+extra),profit:rubles(revenue-orderCosts-extra),included:rubles(included),
     orderCount:assigned.length};
 }
+function meterHint(machine,remaining){
+  const unit=machine.meter_kind==='km'?'км':'мч';
+  const value=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(Math.abs(remaining));
+  if(remaining===0)return 'достигнут порог ТО';
+  return (remaining<0?'порог превышен на ':'осталось ')+value+' '+unit;
+}
 function reminder(e,today){const remaining=e.next_service_meter===null?null:Number(e.next_service_meter)-Number(e.meter_value);const overdue=(e.next_service_date&&e.next_service_date<=today)||(remaining!==null&&remaining<=0);const soon=!!(e.next_service_date&&e.next_service_date<=CRMScheduleCore.shift(today,7))||(remaining!==null&&remaining<=(e.service_warning_threshold??(e.meter_kind==='km'?100:10)));return {remaining,level:overdue?'due':soon?'soon':'ok',text:overdue?((remaining!==null&&remaining<0)||(e.next_service_date&&e.next_service_date<today)?'ТО просрочено':'Пора выполнить ТО'):soon?'Скоро плановое ТО':'ТО запланировано'}}
 function error(e){if(e?.message==='page-changed')return 'Список изменился во время загрузки. Обновите данные повторно.';if(e?.message==='revision-unavailable')return 'Для безопасного изменения требуется обновление схемы Supabase. Введённые поля сохранены в форме.';if(e?.message==='row-conflict')return 'Запись изменилась на другом устройстве или стала недоступна. Введённые поля остались в форме. Перед повтором обновите данные и сверьте свои правки.';if(e?.message==='Machine unavailable')return 'Машина больше недоступна для новой привязки. Обновите парк.';const code=String(e?.code||'');if(e?.message?.startsWith('Use the actual-reading'))return 'Для изменения показаний используйте «Внести фактические показания». Единица счётчика после начала истории фиксирована.';if(e?.message?.startsWith('Meter would be negative'))return 'Изменение дало бы отрицательное показание. Сверьте фактические показания и выполните корректировку.';if(code==='40001'||code==='40P01')return 'Данные одновременно изменялись в другом окне. Эта операция отменена целиком. Повторите сохранение: введённые поля остались в форме.';if(['42P01','PGRST205','PGRST204','42703'].includes(code))return 'Таблицы техники ещё не настроены. Выполните SQL-миграцию из docs/EQUIPMENT.md и нажмите «Обновить».';if(['23503','23001'].includes(code))return 'Есть связанные заказы или записи журнала. Уберите связи перед удалением либо архивируйте технику. История сохранена.';if(code==='23505')return 'Такой инвентарный номер или привязка заказа уже существует. Обновите список и проверьте данные.';if(code==='23514')return 'Проверьте поля и суммы. Детализация не должна превышать расходы заказа. При наличии журнала нельзя менять единицу счётчика.';if(code==='42501'||code==='PGRST116')return 'Запись недоступна или действие запрещено RLS. Обновите данные и проверьте аккаунт.';if(e.message==='changed')return 'Аккаунт изменился. Повторите действие после входа.';return 'Не удалось выполнить запрос техники. Проверьте сеть и настройки Supabase. Сохранение не подтверждено; введённые данные можно отправить повторно.'}
 function create(store){
@@ -97,5 +103,5 @@ async function remove(table,original){
   check(result);
 }
 return {all,save,remove,link:row=>save('equipment_order_links',row)}}
-globalThis.CRMEquipmentCore={TYPES,CATEGORIES,statistics,reminder,error,create};
+globalThis.CRMEquipmentCore={TYPES,CATEGORIES,statistics,reminder,meterHint,error,create};
 })();

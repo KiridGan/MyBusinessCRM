@@ -97,7 +97,7 @@ const rows={orders:[
   const next=button('Ещё заказ на этот день');
   await next.waitFor();
   assert.equal(await agenda.locator('.agenda-day').count(),7);
-  assert.match(await agenda.textContent(),/Основной заказ09:00–12:00/);
+  assert.match(await agenda.textContent(),/Основной заказКотлован09:00–12:00/);
   assert.equal(await agenda.getByText('Чужой заказ').count(),0);
   await button('Следующая неделя').click();
   await agenda.getByText('Основной заказ').waitFor({state:'hidden'});

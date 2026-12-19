@@ -2,3 +2,11 @@
 #eq-presets[hidden],#ex-order-label[hidden],#eq-login[hidden]{display:none}
 .participation-dialog{width:min(880px,calc(100% - 24px))}.participation-block{padding:20px 0;border-top:1px solid var(--line)}.participation-block h3{font-size:19px;margin:0 0 12px}.participation-card{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}.participation-card>button{margin:12px 8px 0 0}.participation-line{font-size:13px;overflow-wrap:anywhere}.participation-block .eq-journal{white-space:pre-wrap;overflow-wrap:anywhere}.participation-block form{margin-top:20px}#con-fixed-label[hidden],#con-hours-label[hidden],#con-rate-label[hidden]{display:none}
 #meter-replacement-label[hidden],#meter-warning-label[hidden],#owned-distance-label[hidden]{display:none}.meter-order-summary{border-top:1px solid var(--line);padding-top:10px}.meter-panel .eq-journal{overflow-wrap:anywhere}#meter-replacement-label{display:block;margin-top:16px}
+
+/* Keep long fleet actions readable on a phone. */
+@media(max-width:600px){
+  #equipment-view .intro{flex-direction:column;align-items:stretch;gap:12px}
+  #equipment-view .intro h1{margin-top:0}
+  #equipment-view .eq-actions button{min-height:44px;flex:1 1 8rem}
+  #equipment-view .meter-panel .eq-actions button{flex-basis:100%}
+}
