@@ -57,7 +57,7 @@ function archive(action,socket,db,directory){
     .filter(line=>!/^\d+; \d+ \d+ SCHEMA - public /.test(line)).join('\n');
   const toc=path.join(socket,'toc-'+crypto.randomUUID());
   fs.writeFileSync(toc,list+'\n',{flag:'wx',mode:0o600});
-  try{pg('pg_restore',[...connect,'--single-transaction','--exit-on-error','--no-owner','-L',toc,file]);}
+  try{pg('pg_restore',[...connect,'--single-transaction','--exit-on-error','-L',toc,file]);}
   finally{fs.unlinkSync(toc);}
 }
 module.exports={archive,pg};

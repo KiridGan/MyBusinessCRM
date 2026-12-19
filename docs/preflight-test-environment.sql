@@ -58,7 +58,7 @@ with expected(schema_name, table_name) as (
   select * from functions where schema_name = 'public' and proname in (
     'crm_create_order_for_machine', 'crm_delete_order_with_meter', 'crm_delete_order_at_revision',
     'crm_meter_snapshot', 'crm_meter_confirm', 'crm_record_order_payment', 'crm_void_order_payment',
-    'crm_finance_snapshot')
+    'crm_finance_snapshot', 'crm_write_at_revision', 'crm_home_balance')
 )
 select jsonb_build_object(
   'postgres_version', current_setting('server_version'),
@@ -72,7 +72,7 @@ select jsonb_build_object(
   'creator_defaults', (select coalesce(jsonb_agg(jsonb_build_object(
     'scope',coalesce(n.nspname::text,'global'),'kind',d.defaclobjtype,
     'role',coalesce(r.rolname::text,'PUBLIC'),'privilege',a.privilege_type
-  )), '[]'::jsonb) from pg_default_acl d
+  ) order by n.nspname,d.defaclobjtype,r.rolname,a.privilege_type), '[]'::jsonb) from pg_default_acl d
     cross join lateral aclexplode(d.defaclacl) a
     left join pg_namespace n on n.oid=d.defaclnamespace
     left join client_roles r on r.oid=a.grantee

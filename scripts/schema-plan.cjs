@@ -10,6 +10,7 @@ const upgrade=[
  '20261210090000_edit_revisions.sql','20261210120000_crm_data_integrity.sql',
  '20261214090000_order_contract.sql','20261214100000_finance_snapshot.sql','20261214110000_crm_access.sql'
 ];
+const hardening=['hardening/20261218220000_revision_api.sql','hardening/20261218221000_home_balance.sql'];
 const files=[...history,...upgrade];
 const read=file=>fs.readFileSync(path.join(root,file),'utf8');
 const sha=str=>createHash('sha256').update(str).digest('hex');
@@ -19,9 +20,10 @@ function body(sql){
   return sql.replace(/^begin;$/im,'').replace(/commit;\s*$/i,'');
 }
 function compile(mode){
-  if(!['fresh','upgrade'].includes(mode))throw Error('Expected fresh or upgrade');
-  const list=mode==='fresh'?[baseline,...files.map(x=>'migrations/'+x)]:
+  if(!['fresh','upgrade','hardening','fresh-secure','upgrade-secure'].includes(mode))throw Error('Unknown schema plan');
+  const list=mode==='hardening'?[]:mode.startsWith('fresh')?[baseline,...files.map(x=>'migrations/'+x)]:
     ['bootstrap/check-existing.sql',...upgrade.map(x=>'migrations/'+x)];
+  if(mode==='hardening'||mode.endsWith('-secure'))list.push(...hardening);
   const checks=JSON.parse(read('checksums.json'));
   const sql=list.map(file=>{
     const source=read(file);
@@ -30,5 +32,5 @@ function compile(mode){
   });
   return ["begin;","set local lock_timeout='5s';","set local statement_timeout='120s';",...sql,'commit;',''].join('\n');
 }
-module.exports={compile,files,history,upgrade,baseline,read};
+module.exports={compile,files,hardening,history,upgrade,baseline,read};
 if(require.main===module)process.stdout.write(compile(process.argv[2]));
