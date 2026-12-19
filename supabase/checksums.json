@@ -1,0 +1,18 @@
+{
+  "bootstrap/20261214080000_orders.sql": "c43c43cce8c64a4b84ea41279b0278dd6503601521d4d0a27834d3486bcca89d",
+  "bootstrap/check-existing.sql": "1472bddff4c966dfa85ce891fd296899bb4603122b7b582c33d1e64493e5d093",
+  "migrations/20261028_equipment.sql": "dad176d63ac266ff926a01ca2b5999fb19a15e3930888c5389d67f8c79ec8c91",
+  "migrations/20261031_fleet_participation.sql": "84787edbd867a8d5b37e826b1e63fc4b5c35cf10e856843cd5b040c0fe888be2",
+  "migrations/20261102_equipment_usage.sql": "8e419ae30d1ed414c5371d28b6579c1c54d351885b28a43dc73b3a2a6487efe5",
+  "migrations/20261203_order_payments.sql": "a9aac7e0f799c9f476fa0ed21a209c3b91af7d4b903d164a6fdd8255b82097d3",
+  "migrations/20261203_payment_voids.sql": "240ee724a652dfcb1f5b7d679eba6772bda6b6f217fe5d742c04b2138df59672",
+  "migrations/20261204_equipment_agenda.sql": "f8eaff0d4868e40ee8dc060ea4ceea1779c750931035ddbcf5907ed5fc995465",
+  "migrations/20261210090000_edit_revisions.sql": "b8f75ce6a820099694d097fa0ae4e71dd895bff3fd34bab5e763cba3fdda2c7b",
+  "migrations/20261210120000_crm_data_integrity.sql": "da8d67924e172db356ee27f3e869930db4f0c34b9818ec063975b20b41b2c312",
+  "migrations/20261214090000_order_contract.sql": "e9f36f6bb4f576da317f118fb8bb2b42e8463669467489fee3211fe562abd943",
+  "migrations/20261214100000_finance_snapshot.sql": "81abd0e9d88666dcffc1acae67733a9f95f5be17ef1863fdd9a918ff8ff5ee75",
+  "migrations/20261214110000_crm_access.sql": "62187eed89df9090ba8e920507bdaaf90a54a929b6f09e3531c0307d16673908",
+  "bootstrap/20261214120000_creator_defaults.sql": "c2c7b9e5a5a180b8c6205e7b3b4c352d0004a0eff1203d183227554c5232c71a",
+  "hardening/20261218220000_revision_api.sql": "c294f27916bc2c089b779465e4a4b4ee741752c6c498b2cfddee0d2211572129",
+  "hardening/20261218221000_home_balance.sql": "2b733a6182f3c35842dc6c5dc09c563f2f30ed5124f910db24b614bf7e152b5b"
+}

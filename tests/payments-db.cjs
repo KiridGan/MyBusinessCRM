@@ -111,10 +111,21 @@ const uid=n=>`77777777-7777-4777-a777-${String(n).padStart(12,'0')}`;
     await stack.query("select set_config('request.jwt.claim.sub',$1,false)",[A]);
     await stack.exec('set role authenticated');
     await stack.query("select public.crm_record_order_payment($1,$2,'receipt',current_date,1000,'transfer','advance')",[X,uid(21)]);
+    const meterBefore=(await stack.query('select public.crm_meter_snapshot() as snapshot')).rows[0].snapshot;
+    await stack.exec('reset role');
+    for(const f of ['20261210090000_edit_revisions.sql','20261210120000_crm_data_integrity.sql']){
+      await stack.exec(await fs.readFile(path.join(__dirname,'../supabase/migrations',f),'utf8'));
+    }
+    await stack.exec('set role authenticated');
+    assert.deepEqual((await stack.query('select public.crm_meter_snapshot() as snapshot')).rows[0].snapshot,meterBefore);
     await assert.rejects(stack.query('select public.crm_delete_order_with_meter($1)',[X]),{code:'23503'});
+    const revision=(await stack.query('select crm_revision from orders where id=$1',[X])).rows[0].crm_revision;
+    await assert.rejects(stack.query('select public.crm_delete_order_at_revision($1,$2)',[X,revision]),{code:'23503'});
+    assert.equal((await stack.query('select crm_revision from orders where id=$1',[X])).rows[0].crm_revision,revision);
     assert.equal((await stack.query('select id from public.orders where id=$1',[X])).rows.length,1);
     assert.equal((await stack.query('select equipment_id from public.equipment_order_links where order_id=$1',[X])).rows.length,1);
-    assert.equal((await stack.query('select amount from public.crm_order_payments where order_id=$1',[X])).rows.length,1);
+    const payments=(await stack.query('select amount::text from public.crm_order_payments where order_id=$1',[X])).rows;
+    assert.deepEqual(payments,[{amount:'1000.00'}]);
     console.log('PASS full migration stack: existing order and machine link survive rejected deletion with a recorded payment.');
   }finally{await stack.close();}
  }finally{await db.close();}

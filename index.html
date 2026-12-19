@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Моя спецтехника — заказы, техника и финансы вашего арендного бизнеса."><title>Моя спецтехника</title>
+<html lang="ru" data-crm-environment="production"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Моя спецтехника — заказы, техника и финансы вашего арендного бизнеса."><title>Моя спецтехника</title>
+<script type="application/json" id="crm-launch-profile">{"mode":"production","origin":"https://kiridgan.github.io","path":"/MyBusinessCRM/","apiOrigin":"https://vrbbhmwwelfpgvvffsap.supabase.co"}</script>
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="theme-color" content="#0b625d">
 <link rel="apple-touch-icon" href="./assets/pwa/icon-180.png">
@@ -25,11 +26,16 @@ nav button:not(.active):hover{background:var(--nav-current);color:var(--nav-on)}
 .status-pill[data-status="В работе"]{color:var(--warning);background:var(--warning-soft)}
 .status-pill[data-status="Выполнен"]{color:var(--success);background:var(--success-soft)}
 .status-pill[data-status="Отменён"]{color:var(--muted);background:var(--surface-muted)}
+.test-environment-label{display:none}
+[data-crm-environment="test"] .test-environment-label{display:block;background:#ffecaa;color:#382600;padding:6px 12px;font-weight:700;text-align:center}
+[data-crm-environment="test"] body > .test-environment-label{position:sticky;top:0;z-index:5}
 </style><link rel="stylesheet" href="./equipment.css"><link rel="stylesheet" href="./finance.css"><link rel="stylesheet" href="./payments.css">
 <link rel="stylesheet" href="./schedule.css"><link rel="stylesheet" href="./home.css"><link rel="stylesheet" href="./order-card.css"></head><body>
+<p class="test-environment-label">ТЕСТОВАЯ СРЕДА</p>
 <svg style="display:none" aria-hidden="true"><symbol id="orders" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 10h6M9 14h6M9 18h3"/></symbol><symbol id="truck" viewBox="0 0 24 24"><path d="M2 6h12v12H2zM14 11h4l4 4v3h-8M17 11v5h5"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/></symbol><symbol id="money" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 9h18M7 15h4M16 15h1"/></symbol></svg>
 <aside><a class="brand home-brand" href="#" aria-label="Моя спецтехника, главная"><span class="logo"><svg aria-hidden="true"><use href="#truck"/></svg></span><div>Моя спецтехника<small>УПРАВЛЕНИЕ АРЕНДОЙ</small></div></a><nav aria-label="Основные разделы"><button data-view="orders"><svg aria-hidden="true"><use href="#orders"/></svg>Заказы</button><button data-view="equipment"><svg aria-hidden="true"><use href="#truck"/></svg>Техника</button><button data-view="finance"><svg aria-hidden="true"><use href="#money"/></svg>Финансы</button></nav><div class="side-bottom"><b>Всё под контролем</b>Ваш бизнес — в одном месте.</div></aside>
 <main><header><span id="breadcrumb">Рабочее пространство / Главная</span><div class="user"><span>Мой бизнес</span><div class="avatar" aria-label="Мой бизнес">МБ</div></div></header>
+<p id="environment-error" class="order-error" role="alert" hidden></p>
 <div id="home" class="view">
   <section class="work-overview" aria-labelledby="home-title">
     <div>
@@ -118,7 +124,7 @@ nav button:not(.active):hover{background:var(--nav-current);color:var(--nav-on)}
 <label class="order-field">Базовые расходы, ₽ *<input name="expenses" type="number" min="0" max="1000000000000" step="0.01" inputmode="decimal" value="0" required></label>
 <div class="profit-preview full-width">Расчётная прибыль: <output id="profit-preview" for="order-form">0 ₽</output></div><p id="order-cost-state" class="eq-hint full-width" role="status" hidden></p><p class="eq-hint full-width">Фактические часы, другие машины и подрядчиков добавляют в карточке сохранённого заказа в «Техника и подрядчики». Если расходы на подрядчика уже внесены в базовые расходы, отметь их там как «Уже включён».</p>
 <label class="order-field full-width">Комментарий<textarea name="comment" rows="3" maxlength="5000"></textarea></label>
-</div><p style="font-size:12px;margin-top:14px">* Обязательные поля</p><p id="form-error" class="order-error" role="alert"></p><div class="form-actions"><button type="button" class="secondary" id="cancel-order">Отмена</button><button type="submit" class="primary">Сохранить заказ</button></div></form></dialog>
+</div><p style="font-size:12px;margin-top:14px">* Обязательные поля</p><p id="form-error" class="order-error" role="alert"></p><div class="form-actions"><button type="button" class="secondary" id="review-order-conflict" hidden>Сверить с актуальным заказом</button><button type="button" class="secondary" id="cancel-order">Отмена</button><button type="submit" class="primary">Сохранить заказ</button></div></form></dialog>
 <section id="equipment-view" class="view" hidden aria-labelledby="equipment-title">
 <div class="intro"><div><h1 id="equipment-title" tabindex="-1">Техника</h1><p>Автопарк, обслуживание и расходы по каждой машине.</p></div><button class="primary" id="eq-add">＋ Добавить технику</button></div>
 <p id="eq-access" class="storage-note"></p><div class="eq-actions"><button id="eq-login" class="secondary">Перейти ко входу</button><button id="eq-refresh" class="secondary">Обновить</button></div>
@@ -222,10 +228,12 @@ nav button:not(.active):hover{background:var(--nav-current);color:var(--nav-on)}
 <footer><span>Моя спецтехника</span><span>Простое управление большим делом.</span></footer></main>
 <script>
 const sections={orders:['Заказы','Все заявки и аренды в одном разделе.','Заказов пока нет','Здесь будет список заказов: клиент, техника, даты аренды и статус. Добавление заказов появится на следующем этапе.','orders'],equipment:['Техника','Ваш парк спецтехники и его доступность.','Техника ещё не добавлена','Здесь будут карточки машин и информация об их занятости. Добавление техники появится на следующем этапе.','truck'],finance:['Финансы','Результат по заказам и технике.','','','money']};
-function render(){const key=location.hash.slice(1);const data=sections[key];document.getElementById('home').hidden=!!data;document.getElementById('detail').hidden=!data||key==='orders'||key==='equipment'||key==='finance';document.getElementById('finance-view').hidden=key!=='finance';document.getElementById('equipment-view').hidden=key!=='equipment';document.getElementById('orders-view').hidden=key!=='orders';document.querySelectorAll('nav button').forEach(b=>{b.classList.toggle('active',b.dataset.view===key);if(b.dataset.view===key)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});document.getElementById('breadcrumb').textContent='Рабочее пространство / '+(data?data[0]:'Главная');if(data){['detail-title','detail-sub','empty-title','empty-text'].forEach((id,i)=>document.getElementById(id).textContent=data[i]);document.getElementById('detail-icon').setAttribute('href','#'+data[4])}document.title=(data?data[0]+' — ':'')+'Моя спецтехника'}document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.view==='home'?'':b.dataset.view;window.scrollTo({top:0,behavior:'smooth'})}));window.addEventListener('hashchange',()=>{render();const title=document.querySelector('.view:not([hidden]) h1');title.setAttribute('tabindex','-1');title.focus({preventScroll:true})});render();
+function render(){const key=location.hash.slice(1);const data=sections[key];document.getElementById('home').hidden=!!data;document.getElementById('detail').hidden=!data||key==='orders'||key==='equipment'||key==='finance';document.getElementById('finance-view').hidden=key!=='finance';document.getElementById('equipment-view').hidden=key!=='equipment';document.getElementById('orders-view').hidden=key!=='orders';document.querySelectorAll('nav button').forEach(b=>{b.classList.toggle('active',b.dataset.view===key);if(b.dataset.view===key)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});document.getElementById('breadcrumb').textContent='Рабочее пространство / '+(data?data[0]:'Главная');if(data){['detail-title','detail-sub','empty-title','empty-text'].forEach((id,i)=>document.getElementById(id).textContent=data[i]);document.getElementById('detail-icon').setAttribute('href','#'+data[4])}document.title=(data?data[0]+' — ':'')+'Моя спецтехника'+(document.documentElement.dataset.crmEnvironment==='test'?' — тест':'')}document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.view==='home'?'':b.dataset.view;window.scrollTo({top:0,behavior:'smooth'})}));window.addEventListener('hashchange',()=>{render();const title=document.querySelector('.view:not([hidden]) h1');title.setAttribute('tabindex','-1');title.focus({preventScroll:true})});render();
 </script><script src="./config.js"></script>
+<script src="./environment.js"></script>
 <script src="./vendor/supabase.js"></script>
 <script src="./schedule-core.js"></script>
+<script src="./finance-core.js"></script>
 <script src="./cloud.js"></script>
 <script src="./order-card-core.js"></script>
 <script src="./orders.js"></script>
@@ -234,7 +242,6 @@ function render(){const key=location.hash.slice(1);const data=sections[key];docu
 <script src="./participation-core.js"></script>
 <script src="./order-participation.js"></script>
 <script src="./equipment-usage.js"></script>
-<script src="./finance-core.js"></script>
 <script src="./finance.js"></script>
 <script src="./payments-core.js"></script>
 <script src="./payments.js"></script>

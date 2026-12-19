@@ -38,11 +38,12 @@ function paintVisits({orders,machines}){
     row.append(date,detail);return row;
   });
 }
-function paintCash(report){
+function paintCash({report,legacy}){
   const box=$('home-cash');
   box.replaceChildren(el('p',money(report.completedDue),'work-number'),
     el('p',report.completedOpen?'Заказов с остатком: '+report.completedOpen+'.':'Нет выполненных заказов с остатком по внесённым оплатам.'));
   if(report.unrecordedCount)box.append(el('p','Нужно сверить: '+report.unrecordedCount+'. Эти заказы не включены в долг.'));
+  if(legacy)box.append(el('p','Старая схема. Заказы и оплаты загружены раздельно.'));
 }
 function paintService(report){
   if(!report.flagged.length){
@@ -80,7 +81,10 @@ async function refresh(){
     for(const l of ls){const name=names.get(l.equipment_id);if(!name)continue;if(!idx.has(l.order_id))idx.set(l.order_id,[]);idx.get(l.order_id).push(name);}
     return idx;
   }).catch(()=>null);
-  const receipts=api.all('crm_order_payments',uid,'id,user_id,order_id,kind,amount,paid_on,correction:crm_order_payment_voids(reason)');
+  const balance=CRMHomeCore.balance(runtime.store,uid,()=>{
+    if(!guard())throw Error('inactive-session');
+    return Promise.all([base,api.all('crm_order_payments',uid,'id,user_id,order_id,kind,amount,paid_on,correction:crm_order_payment_voids(reason)')]);
+  });
   const snapshot=(async()=>{
     const r=await runtime.store.client.rpc('crm_meter_snapshot',{});
     if(r.error)throw r.error;
@@ -90,10 +94,7 @@ async function refresh(){
   const settle=(kind,p,fn)=>p.then(data=>{if(guard())fn(data);}).catch(()=>{if(guard())error(kind)});
   await Promise.all([
     settle('visits',Promise.all([base,lookups]),([os,ms])=>paintVisits({orders:CRMHomeCore.visits(os,today),machines:ms})),
-    settle('cash',Promise.all([base,receipts]),([os,ps])=>{
-      if(ps.some(p=>!Object.hasOwn(p,'correction')||(p.correction!==null&&typeof p.correction?.reason!=='string')))throw Error('incomplete-payments');
-      paintCash(CRMPaymentsCore.summarize(os,ps));
-    }),
+    settle('cash',balance,paintCash),
     settle('service',Promise.all([machines,snapshot]),([ms,values])=>paintService(CRMHomeCore.service(ms,values,today)))
   ]);
   if(guard()){loading=false;show();}

@@ -4,7 +4,12 @@
 const DATE=/^\d{4}-\d{2}-\d{2}$/, TIME=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const busy=new Set(['Согласован','В работе']);
 function day(d=new Date()){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
-function utc(d){if(!DATE.test(d))throw Error('schedule-date');const t=new Date(d+'T12:00:00Z');if(Number.isNaN(+t)||t.toISOString().slice(0,10)!==d)throw Error('schedule-date');return t;}
+function validDate(value){
+  if(typeof value!=='string'||!DATE.test(value)||value.startsWith('0000-'))return false;
+  const time=new Date(value+'T12:00:00Z');
+  return !Number.isNaN(+time)&&time.toISOString().slice(0,10)===value;
+}
+function utc(d){if(!validDate(d))throw Error('schedule-date');return new Date(d+'T12:00:00Z');}
 function shift(d,n){const t=utc(d);t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10);}
 function monday(d){return shift(d,-((utc(d).getUTCDay()+6)%7));}
 function interval(a='',b=''){return (!a&&!b)||(TIME.test(a)&&TIME.test(b)&&a<b);}
@@ -22,5 +27,5 @@ function conflicts(target, ids, orders, links, draft=false){
      ? [{order:o,machineIds:linked.get(o.id),uncertain}]:[];
  });
 }
-globalThis.CRMScheduleCore={day,shift,monday,interval,conflicts};
+globalThis.CRMScheduleCore={validDate,day,shift,monday,interval,conflicts};
 })();

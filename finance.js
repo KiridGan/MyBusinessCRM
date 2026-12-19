@@ -10,6 +10,7 @@
     equipment_expenses: 'id,user_id,equipment_id,expense_date,category,amount,accounting_mode'
   };
   let runtime = globalThis.CRMRuntime, generation = 0, snapshot = null, loading = false;
+  let pending = null;
   let loadError = '';
   const rubles = new Intl.NumberFormat('ru-RU');
   const date = d => d.split('-').reverse().join('.');
@@ -105,7 +106,8 @@
     }
     const period = from && to ? date(from) + ' – ' + date(to) : from ? 'с ' + date(from) : to ? 'по ' + date(to) : 'всё время';
     const {totals,completed,orderRows,machineRows,journalRows,undated} = report;
-    message('Период: '+period+(orderRows.length || journalRows.length ? '' : '. Нет записей.'));
+    message('Период: '+period+(orderRows.length || journalRows.length ? '' : '. Нет записей.')+
+      (snapshot.version===1?'':' Старая схема. Данные разделов могли измениться между запросами.'));
     $('finance-revenue').textContent = money(totals.revenue);
     $('finance-completed').textContent = 'Выполненных заказов: '+completed;
     $('finance-costs').textContent = money(totals.costs);
@@ -123,31 +125,55 @@
       journalRows.map(r=>[date(r.date),r.machine,r.category,r.amount]));
     $('finance-content').hidden = false;
   }
-  async function refresh() {
-    if (!canRead() || !visible() || loading) return;
-    const owner = runtime.user.id, token = ++generation;
+  async function load(store,owner,token) {
     loading = true;
     snapshot = null;
     loadError = '';
     render();
+    let legacy=false;
     try {
-      const api = CRMEquipmentCore.create(runtime.store);
+      const data=await CRMFinanceCore.readSnapshot(store,owner);
+      if(token!==generation||runtime.user?.id!==owner||!visible())return;
+      if(data){
+        CRMFinanceCore.summarize(data);
+        CRMPaymentsCore.summarize(data.orders,data.payments);
+        snapshot=data;
+        return data;
+      }
+      legacy=true;
+      const api = CRMEquipmentCore.create(store);
       const values = await Promise.all(Object.entries(fields).map(([table,cols]) => api.all(table,owner,cols)));
       if (token !== generation || runtime.user?.id !== owner || !visible()) return;
       const [orders,equipment,links,contractors,expenses] = values;
       snapshot = {orders,equipment,links,contractors,expenses};
+      return null;
     } catch (e) {
       if (token !== generation) return;
       const code = String(e?.code || '');
       loadError = code === 'PGRST301' || e?.status === 401 ?
         'Сессия истекла. Войдите заново через «Заказы».' :
         'Не удалось загрузить все данные. Сводка скрыта, чтобы не показать неполные итоги. Проверьте подключение и нажмите «Обновить».';
+      // Only a confirmed older schema can read the two panels independently.
+      if(legacy)return null;
+      throw e;
     } finally {
-      if (token === generation) { loading = false; render(); }
+      if (token === generation) { pending=null; loading = false; render(); }
     }
+  }
+  // Both panels join the same request. Never retain a completed request across writes.
+  function readReport(){
+    if(!canRead()||!visible())return Promise.reject(Error('report-inactive'));
+    if(!pending)pending=load(runtime.store,runtime.user.id,++generation);
+    return pending;
+  }
+  globalThis.CRMFinanceReport={read:readReport};
+  function refresh(){
+    if(!canRead()||!visible()||$('payment-dialog')?.open)return;
+    readReport().catch(()=>{}); // load already rendered the error
   }
   function clear() {
     generation++;
+    pending=null;
     loading = false;
     snapshot = null;
     loadError = '';
@@ -158,6 +184,8 @@
   window.addEventListener('crm-auth',e=>{runtime=e.detail;clear();if(visible())refresh()});
   window.addEventListener('hashchange',()=>{clear();if(visible())refresh()});
   $('finance-refresh').addEventListener('click',refresh);
+  window.addEventListener('online',refresh);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
   document.querySelectorAll('[data-finance-period]').forEach(btn => btn.addEventListener('click',()=>setPeriod(btn.dataset.financePeriod)));
   for (const id of ['finance-from','finance-to']) $(id).addEventListener('change',()=>{
     document.querySelectorAll('[data-finance-period]').forEach(btn=>btn.setAttribute('aria-pressed','false'));
