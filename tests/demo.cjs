@@ -18,7 +18,26 @@ const {owners}=require('../scripts/demo/data.cjs');
     const html=await page.text();
     assert.doesNotMatch(html,/supabase\.co|type="password"|sb_publishable_|sb_secret_/);
     for(const [,name] of html.matchAll(/(?:src|href)="\.\/([^"]+)"/g))assert.equal((await fetch(url+name)).status,200,name);
-    for(const name of ['config.js','.test-environment.local.json','scripts/demo/server.cjs','../config.js','environment.js'])
+    assert.doesNotMatch(html,/assets\/pwa\/|class="logo"/);
+    const artwork='./assets/brand/mehdelo/';
+    const manifest=await (await fetch(url+'manifest.webmanifest')).json();
+    assert.deepEqual(manifest.icons.map(i=>[i.sizes,i.purpose]),[
+      ['192x192','any'],['512x512','any'],['512x512','maskable']]);
+    async function checkPNG(src,w,h){
+      assert.ok(src.startsWith(artwork));
+      const response=await fetch(new URL(src,url));
+      assert.equal(response.headers.get('content-type'),'image/png');
+      const image=Buffer.from(await response.arrayBuffer());
+      assert.equal(image.toString('hex',0,8),'89504e470d0a1a0a');
+      assert.deepEqual([image.readUInt32BE(16),image.readUInt32BE(20)],[w,h]);
+    }
+    for(const {src,sizes} of manifest.icons)await checkPNG(src,...sizes.split('x').map(Number));
+    for(const [file,size] of [['favicon-16.png',16],['favicon-32.png',32],['touch-180.png',180]]){
+      assert.ok(html.includes('href="'+artwork+file+'"'));
+      await checkPNG(artwork+file,size,size);
+    }
+    await checkPNG(artwork+'logo.png',576,192);
+    for(const name of ['assets/brand/mehdelo/original.png','config.js','.test-environment.local.json','scripts/demo/server.cjs','../config.js','environment.js'])
       assert.equal((await fetch(url+name)).status,404);
     assert.equal((await post({account:'A',table:'orders'},'https://unrelated.invalid')).status,403);
     assert.ok((await query({table:'orders'},'X')).error);

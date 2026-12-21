@@ -28,10 +28,23 @@ let stage='start';
       p.on('pageerror',err=>errors.push(err.message));
       p.on('console',msg=>{if(msg.type()==='error'&&msg.text().includes('Content Security Policy'))errors.push('CSP');});
       const el=sel=>p.locator(sel);
+      const color=(selector,property='color')=>el(selector).first().evaluate((node,key)=>getComputedStyle(node)[key],property);
+      const graphite='rgb(21, 37, 48)',amber='rgb(255, 176, 32)',grey='rgb(244, 246, 248)';
+      const checkMenu=async key=>{
+        assert.equal(await el('nav [aria-current="page"]').count(),1);
+        assert.ok(await el('aside .brand img').evaluate(img=>img.naturalWidth===576&&
+          img.getBoundingClientRect().right<=document.querySelector('#demo-open').getBoundingClientRect().left));
+        assert.equal(await el('nav .active[aria-current="page"]').getAttribute('data-view'),key);
+        assert.equal(await color('nav .active','backgroundColor'),amber);
+        assert.equal(await color('nav .active'),graphite);
+        assert.ok(await el('nav button').evaluateAll(nodes=>nodes.every(b=>
+          b.clientHeight>=44&&b.scrollWidth<=b.clientWidth+1&&b.getBoundingClientRect().right<=innerWidth)));
+      };
       const nav=async key=>{
         stage=layout+' '+key;
         await el('nav [data-view="'+key+'"]').click();
-        await el('#'+key+'-view').waitFor();
+        await el(key==='home'?'#home':'#'+key+'-view').waitFor();
+        await checkMenu(key);
       };
       const card=el('#order-list [data-order-id]').filter({hasText:'Траншея для водопровода'});
       const snap=async(name,scroll=null)=>{
@@ -50,17 +63,31 @@ let stage='start';
       assert.equal((await el('#home-cash .work-number').innerText()).replace(/\s/g,''),'27100₽');
       assert.ok(await el('#home-visits li').count()>=2);
       await el('#home-service li').first().waitFor();
+      assert.deepEqual(await el('nav button').allTextContents(),['Главная','Заказы','Техника','Финансы']);
+      await checkMenu('home');
+      assert.equal(await color('aside','backgroundColor'),graphite);
+      assert.equal(await color('body','backgroundColor'),grey);
+      assert.equal(await color('.work-card','backgroundColor'),'rgb(255, 255, 255)');
+      assert.equal(await color('.work-alert'),'rgb(155, 39, 52)');
+      if(layout==='desktop')assert.ok(await el('aside').evaluate(n=>n.offsetWidth<=200));
       await snap('home');
       await p.waitForFunction(()=>navigator.serviceWorker.controller);
       assert.equal(await p.evaluate(async()=> (await navigator.serviceWorker.ready).scope),url);
       const manifest=await p.evaluate(async()=> (await fetch(document.querySelector('link[rel=manifest]').href)).json());
       assert.equal(new URL(manifest.start_url,url).href,url);
       assert.equal(manifest.display,'standalone');
+      assert.equal(manifest.theme_color,'#152530');
+      assert.equal(manifest.background_color,'#F4F6F8');
+      assert.equal(await el('meta[name=theme-color]').getAttribute('content'),manifest.theme_color);
       assert.deepEqual(await p.evaluate(()=>caches.keys()),[]);
       await el('#demo-open').click();await snap('settings');await el('#demo-close').click();
       await nav('orders');
       await card.waitFor();
       assert.equal(await el('#order-list [data-order-id]').count(),10);
+      assert.equal(await color('#add-order','backgroundColor'),amber);
+      assert.equal(await color('#add-order'),graphite);
+      assert.equal(await color('.status-pill[data-status="Выполнен"]'),'rgb(23, 94, 61)');
+      assert.equal(await color('.status-pill[data-status="В работе"]'),'rgb(120, 69, 6)');
       await snap('orders');
       await snap('order-card',card);
       await el('#agenda-panel summary').click();
@@ -98,16 +125,20 @@ let stage='start';
         assert.equal((await el('#cash-due').innerText()).replace(/\s/g,''),due);
       };
       await checkReport('27100₽');
+      assert.equal(await color('[data-finance-period="all"]','backgroundColor'),amber);
       await snap('finance');
       await snap('debt',el('#cash-due-list'));
-      if(layout==='mobile'){
-        await p.setViewportSize({width:320,height:680});
-        for(const view of ['orders','equipment','finance']){
+      await nav('home');
+      await el('#home-cash .work-number').waitFor();
+      for(const size of layout==='mobile'?[320,600]:[768,1024]){
+        await p.setViewportSize({width:size,height});
+        for(const view of ['home','orders','equipment','finance']){
           await nav(view);
           await p.waitForLoadState('networkidle');
-          assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,view);
+          assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,view+' at '+size);
         }
       }
+      await p.setViewportSize({width,height});
       await el('#demo-open').click();await el('[data-owner="B"]').click();
       await el('#demo-open').filter({hasText:'Лесной'}).waitFor();
       await nav('orders');
@@ -149,6 +180,9 @@ let stage='start';
         await ctx.setOffline(true);
         await p.reload();
         await el('h1').filter({hasText:'Нет подключения'}).waitFor();
+        assert.equal(await color('body','backgroundColor'),grey);
+        assert.equal(await color('a','backgroundColor'),amber);
+        assert.equal(await color('a'),graphite);
         await ctx.setOffline(false);
         await p.reload();
         await el('#home-cash .work-number').waitFor();

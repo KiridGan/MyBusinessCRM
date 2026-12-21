@@ -21,11 +21,26 @@ function assets(origin){
   const files=new Map();
   const add=(name,body,type)=>files.set(name,{body,type});
   const script='text/javascript; charset=utf-8';
+  const css=readDemo('demo.css');
+  const brand=Object.fromEntries([...css.matchAll(/--brand-([a-z]+):\s*(#[\da-f]{6});/gi)]
+    .map(([,name,color])=>[name,color]));
+  if(!['graphite','amber','white','grey'].every(name=>brand[name]))throw Error('Missing demo palette');
+  const artwork='./assets/brand/mehdelo/';
+  const home='<button data-view="home"><svg aria-hidden="true" viewBox="0 0 24 24">'+
+    '<path d="M3 10 12 3l9 7v11h-6v-7H9v7H3z"/></svg>Главная</button>';
   const page=read('index.html').replace(/\r\n?/g,'\n')
     .replace('data-crm-environment="production"','data-crm-environment="demo"')
     .replace(/(<script type="application\/json" id="crm-launch-profile">).*?<\/script>/,'$1'+JSON.stringify({mode:'demo',origin,profiles})+'</script>')
     .replaceAll('Моя спецтехника','МехДело')
-    .replace('УПРАВЛЕНИЕ АРЕНДОЙ','ДЕМО • СПЕЦТЕХНИКА')
+    .replace(/<a class="brand home-brand".*?<\/a>/,
+      '<a class="brand home-brand" href="#" aria-label="МехДело, главная">'+
+      '<img src="'+artwork+'logo.png" width="576" height="192" alt="МехДело"></a>')
+    .replace(/<link rel="apple-touch-icon".*?>/,'<link rel="apple-touch-icon" sizes="180x180" href="'+artwork+'touch-180.png">')
+    .replace(/<link rel="icon".*?>/,[16,32].map(n=>
+      '<link rel="icon" type="image/png" sizes="'+n+'x'+n+'" href="'+artwork+'favicon-'+n+'.png">').join('\n'))
+    .replace('<nav aria-label="Основные разделы">',tag=>tag+home)
+    .replaceAll('b.dataset.view===key',"b.dataset.view===(data?key:'home')")
+    .replace(/<meta name="theme-color" content="[^"]+">/,'<meta name="theme-color" content="'+brand.graphite+'">')
     .replace('</head>','<link rel="stylesheet" href="./demo.css"></head>')
     .replace(/<div class="user">.*?<\/div><\/div><\/header>/,
       '<button type="button" aria-haspopup="dialog" id="demo-open">Демо</button></header>'+options)
@@ -34,25 +49,31 @@ function assets(origin){
       '<input type="hidden" id="login-password"><p id="auth-error" role="alert"></p><button class="primary" type="submit">Войти</button></form>')
     .replace(/<script src="\.\/config.js">[\s\S]*?<script src="\.\/vendor\/supabase.js"><\/script>/,'<script src="./demo.js"></script>');
   if(/supabase\.co|config\.js|vendor\/supabase|type="password"|environment\.js/i.test(page)||
-    !page.includes('id="demo-open"')||!page.includes('id="demo-options"'))throw Error('Demo entry mismatch');
+    page.includes('assets/pwa/')||!page.includes(artwork+'logo.png')||!page.includes(home)||!page.includes('id="demo-open"')||!page.includes('id="demo-options"'))throw Error('Demo entry mismatch');
   const hashes=[...page.matchAll(/<script>([\s\S]*?)<\/script>/g)]
     .map(([,s])=>" 'sha256-"+createHash('sha256').update(s).digest('base64')+"'").join('');
   const policy="default-src 'self'; connect-src 'self'; script-src 'self'"+hashes+
     "; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'; object-src 'none'; base-uri 'none'";
   const manifest={...JSON.parse(read('manifest.webmanifest')),name:'МехДело · Демо',short_name:'МехДело демо',
-    id:scope+'app',start_url:scope,scope};
+    id:scope+'app',start_url:scope,scope,theme_color:brand.graphite,background_color:brand.grey,
+    icons:[{src:artwork+'app-192.png',sizes:'192x192',type:'image/png',purpose:'any'},
+      {src:artwork+'app-512.png',sizes:'512x512',type:'image/png',purpose:'any'},
+      {src:artwork+'maskable-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'}]};
   add('index.html',page,'text/html; charset=utf-8');
   add('manifest.webmanifest',JSON.stringify(manifest),'application/manifest+json');
   add('demo.js',readDemo('client.js'),script);
-  add('demo.css',readDemo('demo.css'),'text/css; charset=utf-8');
+  add('demo.css',css,'text/css; charset=utf-8');
   add('service-worker.js',read('service-worker.js').replaceAll('Моя спецтехника','МехДело · Демо')
+    .replace('background:#f3f5f7;color:#23313f','background:'+brand.grey+';color:'+brand.graphite)
+    .replace('background:white','background:'+brand.white)
+    .replace('background:#0b625d;color:white','background:'+brand.amber+';color:'+brand.graphite)
     .replace('Для работы CRM нужен интернет. Проверьте подключение и попробуйте снова.',
      'Проверьте, запущена ли демоверсия на этом Mac, и попробуйте снова.'),script);
   for(const [,name] of page.matchAll(/(?:src|href)="\.\/([\w-]+\.(?:js|css))"/g)){
     if(files.has(name))continue;
     let body=read(name);
     if(name==='orders.js')body=body.replace(/После входа заказы сохраняются в Supabase[^']+/,
-      'Учебные данные хранятся на этом Mac. Для проверки второго парка нажмите «Демо» вверху страницы.');
+      'Учебные данные хранятся на этом Mac.');
     if(name.endsWith('.js'))body=body.replaceAll('сохранены в Supabase','сохранены в демоверсии')
       .replaceAll('сохранён в Supabase','сохранён в демоверсии')
       .replaceAll('удалён из Supabase','удалён из демоверсии')
@@ -61,9 +82,9 @@ function assets(origin){
       .replaceAll('настройте Supabase и войдите в аккаунт','выберите учебный парк');
     add(name,body,name.endsWith('.js')?script:'text/css; charset=utf-8');
   }
-  for(const icon of [...manifest.icons,{src:'./assets/pwa/icon-180.png'}]){
-    const name=icon.src.replace(/^\.\//,'');
-    if(!/^assets\/pwa\/[\w-]+\.png$/.test(name))throw Error('Icon path');
+  // Keep the source artwork and any other local files outside the demo's public asset map.
+  for(const file of ['logo.png','favicon-16.png','favicon-32.png','touch-180.png','app-192.png','app-512.png','maskable-512.png']){
+    const name=artwork.slice(2)+file;
     add(name,fs.readFileSync(path.join(root,name)),'image/png');
   }
   return {files,policy};
