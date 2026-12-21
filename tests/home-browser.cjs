@@ -84,7 +84,7 @@ const rows={orders:[
   assert.equal(requests.filter(x=>x[1].startsWith('/rest/v1/')).length,0);
   await p.getByRole('link',{name:'Открыть заказы'}).click();
   await login('a@example.test');
-  const brand=p.getByRole('link',{name:'Моя спецтехника, главная'});
+  const brand=p.getByRole('link',{name:'МехДело, главная'});
   await brand.click();
   const v=p.locator('#home-visits'), cash=p.locator('#home-cash'), svc=p.locator('#home-service');
   await v.getByText('Котлован под септик').waitFor();
@@ -96,8 +96,8 @@ const rows={orders:[
   assert.match(await cash.textContent(),/раздельно/);
   assert.match(await cash.textContent(),/Нужно сверить: 1/);
   await svc.getByText(/ТО просрочено · порог превышен на 2 мч/).waitFor();
-  assert.equal(await p.locator('body').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(243, 246, 248)');
-  assert.equal(await p.locator('.work-action').first().evaluate(n=>getComputedStyle(n).color),'rgb(11, 98, 93)');
+  assert.equal(await p.locator('body').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(244, 246, 248)');
+  assert.equal(await p.locator('.work-action').first().evaluate(n=>getComputedStyle(n).color),'rgb(21, 37, 48)');
   assert.equal(await p.locator('.work-alert').first().evaluate(n=>getComputedStyle(n).color),'rgb(155, 39, 52)');
   assert.match(await svc.textContent(),/Газель.*Скоро плановое ТО/);
   assert.equal(await svc.getByText('Архивный МКСМ').count(),0);

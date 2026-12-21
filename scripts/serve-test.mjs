@@ -1,12 +1,18 @@
-import {createHash} from 'node:crypto';
+import {createHash,X509Certificate} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
+import {createServer as createTLS} from 'node:https';
+import profileGuard from './test-profile.cjs';
+import {isIPv4} from 'node:net';
+import {homedir, networkInterfaces} from 'node:os';
+import {lstat} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
 const root = new URL('../', import.meta.url);
+export const testProject = profileGuard.project;
 const scope = '/MyBusinessCRM-test/';
-const appName = 'Моя спецтехника — тест';
+const appName = 'МехДело — тест';
 const label = 'ТЕСТОВАЯ СРЕДА';
 const profileTag = /(<script type="application\/json" id="crm-launch-profile">)([^<]+)(<\/script>)/;
 const unavailable = `<!doctype html><html lang="ru"><meta charset="utf-8"><title>${label}</title>
@@ -21,39 +27,64 @@ function hash(value, encoding) {
   return createHash('sha256').update(value).digest(encoding);
 }
 
-async function loadTarget(profileFile, productionOrigin, productionKey) {
+async function loadTarget(profileFile, productionOrigin, allowedProject) {
   try {
     const profile = JSON.parse(await readFile(profileFile, 'utf8'));
     const {projectRef, publishableKey} = profile;
-    if (Object.keys(profile).length !== 2 || typeof projectRef !== 'string' ||
-      !/^[a-z0-9]+$/.test(projectRef) || typeof publishableKey !== 'string' ||
-      !/^sb_publishable_[A-Za-z0-9_-]+$/.test(publishableKey)) return null;
+    if (!profileGuard.validProfile(profile,allowedProject)) return null;
     const apiOrigin = `https://${projectRef}.supabase.co`;
-    if (apiOrigin === productionOrigin || publishableKey === productionKey) return null;
+    if (apiOrigin === productionOrigin) return null;
     return {apiOrigin, publishableKey};
   } catch {
     return null;
   }
 }
 
-export async function createTestServer(profileFile = new URL('../.test-environment.local.json', import.meta.url)) {
-  const [html, workerSource, manifestSource, productionConfig] = await Promise.all([
+export function privateAddress(address) {
+  return typeof address === 'string' && isIPv4(address) &&
+    /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(address);
+}
+
+async function deviceTLS(address) {
+  if (!privateAddress(address) || !Object.values(networkInterfaces()).flat().some(n => n.address === address && !n.internal)) {
+    throw Error('Нужен адрес частного сетевого интерфейса Mac.');
+  }
+  const dir = resolve(homedir(), '.config/mybusinesscrm-test');
+  const keyFile = resolve(dir,'site.key');
+  for (const file of [dir,keyFile]) {
+    const stat = await lstat(file);
+    if ((file === dir ? !stat.isDirectory() : !stat.isFile()) || (stat.mode & 0o077) || stat.uid !== process.getuid()) {
+      throw Error('Проверьте права на каталог и ключ HTTPS.');
+    }
+  }
+  const cert = await readFile(resolve(dir,'site.crt'));
+  const leaf = new X509Certificate(cert);
+  if (!leaf.checkIP(address) || leaf.ca || Date.now() < Date.parse(leaf.validFrom) || Date.now() >= Date.parse(leaf.validTo)) {
+    throw Error('Сертификат HTTPS не подходит для этого адреса.');
+  }
+  return {address,cert,key:await readFile(keyFile),minVersion:'TLSv1.2'};
+}
+
+export async function createTestServer(profileFile = profileGuard.profilePath,
+  {allowedProject = testProject, tls = null} = {}) {
+  const [html, workerSource, manifestSource] = await Promise.all([
     readFile(new URL('index.html', root), 'utf8'),
     readFile(new URL('service-worker.js', root), 'utf8'),
     readFile(new URL('manifest.webmanifest', root), 'utf8'),
-    readFile(new URL('config.js', root), 'utf8'),
   ]);
   const entry = html.replace(/\r\n?/g, '\n');
   const production = JSON.parse(entry.match(profileTag)[2]);
-  const productionKey = productionConfig.match(/^\s*supabasePublishableKey:\s*['"](sb_publishable_[A-Za-z0-9_-]+)['"]/m)?.[1];
-  const target = await loadTarget(profileFile, production.apiOrigin, productionKey);
+  const target = await loadTarget(profileFile, production.apiOrigin, allowedProject);
+  if (tls && (!target || allowedProject !== testProject || !privateAddress(tls.address))) {
+    throw Error('Нужна корректная конфигурация закрытого тестового сайта.');
+  }
   const stageHtml = entry.replace('data-crm-environment="production"', 'data-crm-environment="test"')
-    .replace('<title>Моя спецтехника</title>', `<title>${appName}</title><meta name="apple-mobile-web-app-title" content="${appName}">`)
+    .replace('<title>МехДело</title>', `<title>${appName}</title><meta name="apple-mobile-web-app-title" content="${appName}">`)
     .replace(/<dialog\b[^>]*>/g, tag => `${tag}<p class="test-environment-label">${label}</p>`);
   const manifest = JSON.parse(manifestSource);
-  const testManifest = JSON.stringify({...manifest, id: scope + 'app', start_url: scope, scope, name: appName, short_name: 'Спецтехника тест'});
+  const testManifest = JSON.stringify({...manifest, id: scope + 'app', start_url: scope, scope, name: appName, short_name: 'МехДело тест'});
   const worker = workerSource
-    .replace('Нет подключения | Моя спецтехника', `Нет подключения | ${appName}`)
+    .replace('Нет подключения | МехДело', `Нет подключения | ${appName}`)
     .replace('<h1>Нет подключения</h1>', `<p>${label}</p><h1>Нет подключения</h1>`)
     .replace("{cache: 'no-store'}", "{cache: 'no-store', redirect: 'error'}")
     .replace("'Cache-Control': 'no-store',", "'Cache-Control': 'no-store', 'Content-Security-Policy': \"default-src 'none'; style-src 'unsafe-inline'; form-action 'none'\",");
@@ -72,8 +103,12 @@ export async function createTestServer(profileFile = new URL('../.test-environme
     .map(([, source]) => ` 'sha256-${hash(source, 'base64')}'`).join('');
   const policy = `default-src 'self'; connect-src ${target?.apiOrigin ?? "'none'"}; script-src 'self'${inlineScripts}; style-src 'self' 'unsafe-inline'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'`;
 
-  const server = createServer((request, response) => {
-    const host = `localhost:${server.address().port}`;
+  const handle = (request, response) => {
+    const host = (tls ? tls.address : 'localhost') + ':' + server.address().port;
+    response.setHeader('Referrer-Policy', 'no-referrer');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    if (tls && !privateAddress(request.socket.remoteAddress)) return response.writeHead(403).end();
     const path = request.url.split('?')[0];
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -91,7 +126,7 @@ export async function createTestServer(profileFile = new URL('../.test-environme
     if (isEntry) {
       const profile = {
         mode: 'test',
-        origin: `http://${host}`,
+        origin: (tls ? 'https://' : 'http://') + host,
         path: scope,
         apiOrigin: target.apiOrigin,
         keyFingerprint: hash(target.publishableKey, 'hex'),
@@ -109,11 +144,22 @@ export async function createTestServer(profileFile = new URL('../.test-environme
     }
     const asset = assets.get(name);
     return asset ? send(200, asset.type, asset.body) : response.writeHead(404).end();
-  });
+  };
+  const server = tls ? createTLS({key:tls.key,cert:tls.cert,minVersion:'TLSv1.2'},handle) : createServer(handle);
   return server;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const server = await createTestServer();
-  server.listen(4173, '127.0.0.1', () => console.log(`${label} — http://localhost:4173${scope}`));
+  try {
+    const device = process.argv[2] === '--device';
+    if (process.argv.length !== (device ? 3 : 2)) throw Error('Недопустимый режим.');
+    const address = device ? process.env.CRM_TEST_SITE_IP : '127.0.0.1';
+    const tls = device ? await deviceTLS(address) : null;
+    const server = await createTestServer(undefined, {tls});
+    server.on('error', () => { console.error('Ошибка запуска тестового сайта. Проверьте порт и адрес.'); process.exitCode = 1; });
+    server.listen(4173,address,()=>console.log(label+' — '+(device?'https://'+address:'http://localhost')+':4173'+scope));
+  } catch {
+    console.error('Запуск заблокирован. Проверьте профиль MyBusinessCRM-test, сетевой адрес и сертификат HTTPS.');
+    process.exitCode = 1;
+  }
 }

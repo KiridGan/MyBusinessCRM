@@ -15,7 +15,7 @@ async function startTestServer(t, content = profile) {
   t.after(() => fs.rm(dir, {recursive: true, force: true}));
   const file = path.join(dir, 'profile.json');
   if (content !== null) await fs.writeFile(file, typeof content === 'string' ? content : JSON.stringify(content));
-  const server = await createTestServer(file);
+  const server = await createTestServer(file, {allowedProject:projectRef});
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise(resolve => server.close(resolve)));

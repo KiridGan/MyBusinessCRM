@@ -90,9 +90,10 @@ const rows={orders:[
   await login('a@example.test');
   await p.waitForFunction(()=>{
    const status=document.querySelector('#order-list .status-pill[data-status="Согласован"]');
-   return status?.textContent==='Согласован'&&getComputedStyle(status).backgroundColor==='rgb(224, 242, 239)';
+   return status?.textContent==='Согласован'&&getComputedStyle(status).backgroundColor==='rgb(255, 243, 218)';
   });
-  assert.equal(await p.locator('#add-order').evaluate(n=>getComputedStyle(n).color),'rgb(255, 255, 255)');
+  assert.equal(await p.locator('#add-order').evaluate(n=>getComputedStyle(n).color),'rgb(21, 37, 48)');
+  assert.equal(await p.locator('#add-order').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 176, 32)');
   await panel.locator('summary').click();
   const next=button('Ещё заказ на этот день');
   await next.waitFor();

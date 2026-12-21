@@ -1,18 +1,14 @@
 // Opt in only. The CLI uses fresh synthetic accounts on the confirmed test project.
 const {randomUUID}=require('node:crypto');
 const {readFileSync}=require('node:fs');
-const {join}=require('node:path');
+const {project,origin,profilePath,validProfile,promptMac}=require('./test-profile.cjs');
 for(const name of ['schedule','finance','payments','equipment','home'])require('../'+name+'-core.js');
-const project='ojwczpkaubyiiafrfzwb';
-const origin='https://'+project+'.supabase.co';
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const isID=id=>typeof id==='string'&&uuid.test(id);
 class CheckFailed extends Error {}
 function check(ok,label){if(!ok)throw new CheckFailed(label);}
 async function run(profile,env,send){
-  check(env.CRM_TEST_WRITE_TARGET===project&&profile?.projectRef===project&&
-    Object.keys(profile).length===2&&typeof profile.publishableKey==='string'&&
-    /^sb_publishable_[a-zA-Z0-9_-]+$/.test(profile.publishableKey),'target');
+  check(env.CRM_TEST_WRITE_TARGET===project&&validProfile(profile),'target');
   const accounts=['A','B'].map(s=>({email:env['CRM_TEST_EMAIL_'+s],password:env['CRM_TEST_PASSWORD_'+s],id:env['CRM_TEST_ID_'+s]}));
   check(accounts.every(a=>a.email?.trim()&&a.password&&isID(a.id))&&
     accounts[0].id.toLowerCase()!==accounts[1].id.toLowerCase()&&
@@ -213,7 +209,19 @@ async function exercise(request,a,b,a2){
 }
 module.exports={run};
 if(require.main===module){
-  Promise.resolve().then(()=>run(JSON.parse(readFileSync(join(__dirname,'../.test-environment.local.json'),'utf8')),process.env,fetch))
+  Promise.resolve().then(()=>{
+    const profile=JSON.parse(readFileSync(profilePath,'utf8'));
+    check(process.env.CRM_TEST_WRITE_TARGET===project&&validProfile(profile),'target');
+    const inputs={...process.env};
+    if(process.argv[2]==='--mac'){
+      for(const owner of ['A','B']){
+        for(const [field,label] of [['ID','UID'],['EMAIL','Email'],['PASSWORD','Пароль']]){
+          inputs['CRM_TEST_'+field+'_'+owner]=promptMac('Тестовый владелец '+owner+' · '+label);
+        }
+      }
+    }
+    return run(profile,inputs,fetch);
+  })
     .then(()=>console.log('PASS synthetic acceptance. Test records retained for review.'))
     .catch(e=>{
       console.error('Integration stopped. '+(e instanceof CheckFailed?e.message:'Check local profile and network.')+

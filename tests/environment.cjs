@@ -187,3 +187,25 @@ test('перенаправление с разрешённого адреса н
   assert.equal(allowedHits, 1);
   assert.equal(foreignHits, 0);
 });
+
+test('для телефона принимается только точный HTTPS-адрес частной сети и тестовый путь',async()=>{
+  for(const [origin,ok] of [
+    ['https://192.168.10.11:4173',true],['https://10.1.2.3:4173',true],['https://172.31.0.10:4173',true],
+    ['https://172.32.0.10:4173',false],['http://192.168.1.2:4173',false],['https://192.168.10.1',false],
+    ['https://192.168.1.2.invalid:4173',false],['https://example.test:4173',false],['https://127.0.0.1:4173',false]
+  ]){
+    const launch={...stage,origin};
+    const {context,clients}=runtime(launch,origin+stage.path);
+    if(ok){
+      const settings=await context.CRMCloud.create(config);
+      assert.equal((await context.CRMEnvironment.resolve(config)).test,true);
+      assert.equal(settings.importAllowed,false);
+      assert.equal(clients.length,1);
+    }else{
+      await assert.rejects(context.CRMCloud.create(config),/заблокировано/);
+      assert.equal(clients.length,0);
+    }
+  }
+  const moved=runtime({...stage,origin:'https://192.168.1.5:4173'},'https://192.168.1.6:4173'+stage.path);
+  await assert.rejects(moved.context.CRMCloud.create(config),/заблокировано/);
+});

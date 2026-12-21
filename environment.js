@@ -16,6 +16,14 @@
     throw Error(invalid);
   }
 
+  function testOrigin(origin) {
+    if (/^http:\/\/localhost:\d+$/.test(origin)) return true;
+    const address = new URL(origin);
+    return address.protocol === 'https:' && address.port === '4173' &&
+      /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(address.hostname) &&
+      /^\d+\.\d+\.\d+\.\d+$/.test(address.hostname);
+  }
+
   function isEntry(launch, page) {
     return page.origin === launch.origin &&
       [launch.path, launch.path + 'index.html'].includes(page.pathname);
@@ -33,7 +41,7 @@
     if (!test && key === '') return {mode: 'local', ordersKey};
 
     if (!isEntry(launch, page)) throw Error(invalid);
-    if (test && (launch.path !== testPath || !/^http:\/\/localhost:\d+$/.test(launch.origin))) {
+    if (test && (launch.path !== testPath || !testOrigin(launch.origin))) {
       throw Error(invalid);
     }
     if (typeof key !== 'string' || !publishableKey.test(key)) {

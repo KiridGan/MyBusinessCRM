@@ -1,10 +1,10 @@
 // Do not persist the app, configuration, customer data or API responses in Cache Storage.
 const offline = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Нет подключения | Моя спецтехника</title>
-<style>body{margin:0;padding:24px;background:#f3f5f7;color:#23313f;font:16px/1.5 system-ui,sans-serif}
+<title>Нет подключения | МехДело</title>
+<style>body{margin:0;padding:24px;background:#F4F6F8;color:#152530;font:16px/1.5 system-ui,sans-serif}
 main{max-width:28rem;margin:10vh auto;background:white;border-radius:16px;padding:24px}
-h1{font-size:1.5rem}a{display:inline-block;padding:10px 16px;background:#0b625d;color:white;border-radius:8px}</style>
+h1{font-size:1.5rem}a{display:inline-block;padding:10px 16px;background:#FFB020;color:#152530;border-radius:8px}</style>
 </head><body><main><h1>Нет подключения</h1>
 <p>Для работы CRM нужен интернет. Проверьте подключение и попробуйте снова.</p>
 <a href="./">Открыть CRM снова</a></main></body></html>`;

@@ -32,7 +32,7 @@ const ui=[['control','surface'],['control','bg'],['focus','bg'],['focus','surfac
  ['focus-inverse','nav'],['focus-inverse','nav-current'],['accent','surface-muted']];
 for(const [name,css] of [['site',src],['demo',src+demo]]){
  colors=palette(css);
- const extra=name==='demo'?[['ink','brand-amber'],['muted','accent-soft'],['ink','amber-hover'],['brand-amber','nav']]:[];
+ const extra=[['ink','brand-amber'],['muted','accent-soft'],['ink','amber-hover'],['brand-amber','nav']];
  for(const [pairs,min] of [[[...text,...extra],4.5],[ui,3]]){
   for(const [a,b] of pairs)assert.ok(ratio(a,b)>=min,`${a}/${b}=${ratio(a,b).toFixed(2)} < ${min}`);
   console.log('PASS '+name+' '+pairs.length+' '+(min===4.5?'text':'control/focus')+' color pairs; minimum '+Math.min(...pairs.map(([a,b])=>ratio(a,b))).toFixed(2)+':1');

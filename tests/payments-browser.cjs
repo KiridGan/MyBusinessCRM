@@ -127,7 +127,11 @@ const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
   assert.equal(await p.locator('#order-list [data-order-id="'+id(3)+'"] .order-quick-actions a').count(),0);
   const pay=quick.getByRole('button',{name:'Оплаты',exact:true});
   await pay.waitFor();
-  assert.ok(await pay.evaluate(b=>b.getBoundingClientRect().height>=44&&b.getBoundingClientRect().top<b.closest('.order-item').querySelector('.order-facts').getBoundingClientRect().top));
+  const geometry=await pay.evaluate(b=>({
+    height:b.getBoundingClientRect().height,top:b.getBoundingClientRect().top,
+    facts:b.closest('.order-item').querySelector('.order-facts').getBoundingClientRect().top
+  }));
+  assert.ok(geometry.height>=44&&geometry.top<geometry.facts,JSON.stringify(geometry));
   assert.equal(mapRequests.length,0);
   const popupPromise=c.waitForEvent('page',{timeout:8000});await maps.click();const popup=await popupPromise;
   await popup.getByText('Fixture map result').waitFor();

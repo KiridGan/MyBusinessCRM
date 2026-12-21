@@ -36,7 +36,7 @@ test('тестовый сервер выдаёт только тестовый �
     mode: 'test', origin, path: scope, apiOrigin,
     keyFingerprint: createHash('sha256').update(profile.publishableKey).digest('hex'),
   });
-  assert.match(page.body, /<title>Моя спецтехника — тест<\/title>/);
+  assert.match(page.body, /<title>МехДело — тест<\/title>/);
   assert.match(page.body, /data-crm-environment="test"/);
   assert.equal((page.body.match(/ТЕСТОВАЯ СРЕДА/g) || []).length, 5);
   const mainScript = page.body.match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -55,7 +55,17 @@ test('тестовый сервер выдаёт только тестовый �
   assert.equal(install.id, scope + 'app');
   assert.equal(install.start_url, scope);
   assert.equal(install.scope, scope);
-  assert.equal(install.name, 'Моя спецтехника — тест');
+  assert.equal(install.name, 'МехДело — тест');
+  assert.equal(install.theme_color,'#152530');
+  assert.match(page.body,/class="brand home-brand".*mehdelo\/logo\.png/);
+  assert.match(page.body,/href="\.\/mehdelo\.css"/);
+  assert.doesNotMatch(page.body,/demo-open|demo\.js|demo\.css/);
+  assert.equal(page.headers['referrer-policy'],'no-referrer');
+  assert.equal(page.headers['x-content-type-options'],'nosniff');
+  for(const icon of install.icons){
+    assert.ok(icon.src.startsWith('./assets/brand/mehdelo/'));
+    assert.equal((await request(port,scope+icon.src.slice(2))).status,200);
+  }
   assert.equal(worker.headers['service-worker-allowed'], scope);
   assert.equal(worker.headers['content-security-policy'], "default-src 'none'; connect-src 'self'");
   assert.match(worker.body, /ТЕСТОВАЯ СРЕДА/);
@@ -67,13 +77,13 @@ test('тестовый сервер выдаёт только тестовый �
     assert.equal(result.body.includes(production.apiOrigin), false);
     assert.equal(result.body.includes(working.window.CRM_CONFIG.supabasePublishableKey), false);
   }
-  assert.equal((await request(port, scope + 'assets/pwa/icon-192.png')).status, 200);
-  assert.equal((await request(port, scope + 'assets/pwa/icon-180.png')).status, 200);
+  assert.equal((await request(port, scope + 'assets/brand/mehdelo/app-192.png')).status, 200);
+  assert.equal((await request(port, scope + 'assets/brand/mehdelo/touch-180.png')).status, 200);
   assert.equal((await request(port, scope, 'another.test')).status, 421);
   assert.equal((await request(port, scope, undefined, 'POST')).status, 405);
   for (const path of ['/config.js', '/MyBusinessCRM/', scope + '.test-environment.local.json',
     scope + '.git/config', scope + '%2e%2e/config.js', scope + '../config.js',
-    scope + 'docs/SUPABASE.md', scope + 'tests/fixtures/orders-reference.sql']) {
+    scope + 'assets/brand/mehdelo/original.png', scope + 'demo.js', scope + 'site.key', scope + 'docs/SUPABASE.md', scope + 'tests/fixtures/orders-reference.sql']) {
     assert.equal((await request(port, path)).status, 404, path);
   }
 });
@@ -84,6 +94,7 @@ test('без корректного отдельного профиля серв
     '{invalid json',
     {...profile, projectRef: new URL(production.apiOrigin).hostname.split('.')[0]},
     {...profile, publishableKey: working.window.CRM_CONFIG.supabasePublishableKey},
+    {...profile, projectRef: 'anotherprojectname'},
     {...profile, projectRef: 'stagefixture.supabase.co'},
     {...profile, publishableKey: 'sb_secret_REJECT_FIXTURE'},
     {...profile, databasePassword: 'INVALID_FIXTURE'},
@@ -104,7 +115,7 @@ test('service worker обрабатывает только вход в тест�
   const worker = await request(port, scope + 'service-worker.js');
   const manifest = JSON.parse(readFileSync(require.resolve('../manifest.webmanifest'), 'utf8'));
   assert.deepEqual([manifest.id, manifest.start_url, manifest.scope, manifest.name],
-    ['./', './', './', 'Моя спецтехника']);
+    ['./', './', './', 'МехДело']);
 
   const handlers = new Map();
   const requests = [];
@@ -135,4 +146,48 @@ test('service worker обрабатывает только вход в тест�
   assert.match(await offline.text(), /ТЕСТОВАЯ СРЕДА/);
   assert.equal(offline.headers.get('cache-control'), 'no-store');
   assert.deepEqual(requests, [[page + 'index.html?offline=true', 'no-store', 'error']]);
+});
+
+test('штатный сервер не принимает даже корректно оформленный профиль другого проекта',async t=>{
+  const {createTestServer,privateAddress}=await import('../scripts/serve-test.mjs');
+  for(const v of ['0.0.0.0','127.0.0.1','172.32.0.0','::','192.168.1.2.invalid','192.168.1.999'])assert.equal(privateAddress(v),false);
+  for(const v of ['10.0.0.5','172.16.0.2','192.168.0.4'])assert.equal(privateAddress(v),true);
+  const fs=require('node:fs/promises');
+  const dir=await fs.mkdtemp(require('node:path').join(require('node:os').tmpdir(),'crm-profile-'));
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const file=dir+'/profile.json';
+  await fs.writeFile(file,JSON.stringify(profile),{mode:0o600});
+  const server=await createTestServer(file);
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  assert.equal((await request(server.address().port,scope)).status,503);
+  await assert.rejects(createTestServer(file,{tls:{address:'192.168.1.8'}}),/конфигурация/);
+});
+
+test('профиль создаётся только для подтверждённого проекта после проверки Auth, без перезаписи',async t=>{
+  const {configure,origin,validProfile,project}=require('../scripts/test-profile.cjs');
+  const fs=require('node:fs/promises');
+  const dir=await fs.mkdtemp(require('node:path').join(require('node:os').tmpdir(),'crm-profile-'));
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const file=dir+'/profile.json';
+  assert.equal(project,'ojwczpkaubyiiafrfzwb');
+  assert.equal(validProfile({projectRef:project,publishableKey:working.window.CRM_CONFIG.supabasePublishableKey}),false);
+  let calls=0;
+  const send=async(url,options)=>{
+    calls++;
+    assert.equal(url,origin+'/auth/v1/settings');
+    assert.equal(options.method,'GET');
+    assert.equal(options.redirect,'error');
+    assert.equal(options.cache,'no-store');
+    return Response.json({external:{email:true,anonymous:false},disable_signup:true});
+  };
+  await assert.rejects(configure('invalid',send,file),/profile/);
+  await assert.rejects(configure(profile.publishableKey,async()=>new Response(null,{status:401}),file),/settings/);
+  await assert.rejects(configure(profile.publishableKey,async()=>Response.json({external:{email:false}}),file),/email/);
+  assert.equal(calls,0);
+  assert.deepEqual(await configure(profile.publishableKey,send,file),{signupDisabled:true,anonymousDisabled:true});
+  assert.equal((await fs.stat(file)).mode&0o777,0o600);
+  assert.deepEqual(JSON.parse(await fs.readFile(file,'utf8')),{projectRef:project,publishableKey:profile.publishableKey});
+  await assert.rejects(configure(profile.publishableKey,send,file),/profile/);
+  assert.equal(calls,1);
 });

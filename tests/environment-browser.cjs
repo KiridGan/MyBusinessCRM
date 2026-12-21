@@ -53,6 +53,14 @@ test('в тестовой CRM сессия и запросы остаются в
   const page = await context.newPage();
   await page.goto(stage.page + '#orders');
   await page.locator('#auth-panel').waitFor();
+  assert.equal(await page.title(),'Заказы — МехДело — тест');
+  assert.equal(await page.locator('nav button').count(),4);
+  assert.equal(await page.locator('nav [aria-current=page]').getAttribute('data-view'),'orders');
+  assert.equal(await page.locator('.brand img').evaluate(i=>i.naturalWidth),576);
+  assert.equal(await page.locator('nav .active').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 176, 32)');
+  assert.equal(await page.locator('#demo-open').count(),0);
+  assert.ok(await page.evaluate(()=>document.querySelector('.brand img').getBoundingClientRect().top>=
+    document.querySelector('body > .test-environment-label').getBoundingClientRect().bottom));
   await page.evaluate(({authKey, value}) => {
     localStorage.setItem(authKey, JSON.stringify(value));
     localStorage.setItem('MyBusinessCRM.orders.v1', 'legacy-orders-fixture');
@@ -119,6 +127,12 @@ test('обновление service worker сохраняет открытый ч
   });
   const page = await context.newPage();
   await page.goto(stage.page+'#orders');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&
+    document.querySelector('header').getBoundingClientRect().top>=document.querySelector('body > .test-environment-label').getBoundingClientRect().bottom));
+  await page.locator('nav [data-view=home]').click();
+  await page.locator('#home').waitFor();
+  assert.equal(await page.locator('nav [aria-current=page]').getAttribute('data-view'),'home');
+  await page.locator('nav [data-view=orders]').click();
   await page.locator('#login-email').fill(user.email);
   await page.locator('#login-password').fill(mockPassword);
   await page.getByRole('button',{name:'Войти',exact:true}).click();
