@@ -131,7 +131,11 @@ async function refresh(){
 }
 function session(rt){
   runtime=rt;owner=rt?.store?.mode==='cloud'?rt?.user?.id:null;
-  gen++;machines=[];links=[];draft=null;phase=machinePhase='idle';panel.open=false;week=core.monday(core.day());render();
+  gen++;machines=[];links=[];draft=null;phase=machinePhase='idle';panel.open=false;week=core.monday(core.day());
+  select.replaceChildren(new Option('Не выбрана',''));
+  $('agenda-warning').textContent='';$('agenda-warning').hidden=true;
+  $('agenda-machine-state').textContent='';
+  render();
 }
 panel.addEventListener('toggle',()=>{if(panel.open)refresh();});
 $('agenda-prev').addEventListener('click',()=>{week=core.shift(week,-7);render();});

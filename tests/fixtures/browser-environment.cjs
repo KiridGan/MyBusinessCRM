@@ -43,8 +43,8 @@ function launchMockBrowser() {
   return chromium.launch({
     headless: true,
     executablePath: process.env.CHROMIUM_PATH || undefined,
+    ...(process.platform==='darwin'?{chromiumSandbox:true}:{}),
     args: [
-      '--no-sandbox',
       '--no-proxy-server',
       '--disable-background-networking',
       '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost',

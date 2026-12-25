@@ -157,6 +157,22 @@ const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
   await p.getByRole('button',{name:'Проверить и повторить запись'}).waitFor();
   assert.equal(await fields('amount').isDisabled(),true);
   assert.equal(rows.crm_order_payments.length,1);
+  // Navigating within the app must not silently discard the retry key.
+  async function declineNavigation(){
+    let warned=false;
+    const dismiss=async d=>{warned=d.message().includes('не подтвержден');await d.dismiss();};
+    p.once('dialog',dismiss);
+    await p.evaluate(()=>{location.hash='finance';});
+    await p.waitForFunction(()=>location.hash==='#orders',{},{timeout:3000});
+    p.off('dialog',dismiss);
+    assert.ok(warned,'missing unconfirmed operation warning');
+    assert.equal(await p.evaluate(()=>location.hash),'#orders');
+    assert.equal(await dlg.isVisible(),true);
+    assert.equal(await p.locator('#orders-view').isVisible(),true);
+    assert.equal(await p.locator('#finance-view').isVisible(),false);
+  }
+  await declineNavigation();
+  assert.equal(await fields('amount').inputValue(),'3000');
   await submit.click();await saved(1,'Полученозавычетомвозвратов:3000₽');
   assert.equal(rows.crm_order_payments.length,1);
   await fill('receipt','2000','2025-12-02');await submit.click();await saved(2,'Полученозавычетомвозвратов:5000₽');
@@ -183,6 +199,8 @@ const compact=str=>str.replace(/[\u00a0\u202f\s]/g,'');
   const retry=dlg.getByRole('button',{name:'Проверить и повторить'});
   await retry.waitFor();
   assert.equal(await cause.isDisabled(),true);
+  await declineNavigation();
+  assert.equal(await cause.inputValue(),'Дублирующая запись');
   await retry.click();
   await saved(3,'Осталось:7050,01₽');
   await dlg.getByText('Ошибочная запись: Дублирующая запись').waitFor();

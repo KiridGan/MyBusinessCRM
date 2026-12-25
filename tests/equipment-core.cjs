@@ -2,6 +2,21 @@ const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/st
 const path=require('node:path'),context=vm.createContext({});
 for(const file of ['schedule-core.js','finance-core.js','equipment-core.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),context);
 const c=context.CRMEquipmentCore;
+vm.runInContext(fs.readFileSync(path.join(__dirname,'..','home-core.js'),'utf8'),context);
+test('ТО на точной границе предупреждения и при неполном снимке',()=>{
+  const today='2026-12-25';
+  for(const meter_kind of ['hours','km']){
+    const m={id:'a',name:'A',meter_kind,meter_value:100.1,next_service_meter:'100.20',service_warning_threshold:0.1};
+    assert.equal(c.reminder(m,today).remaining,0.1);
+    assert.equal(c.reminder(m,today).level,'soon');
+    assert.equal(c.reminder({...m,meter_value:'100.09'},today).level,'ok');
+    assert.equal(c.reminder({...m,meter_value:'100.21'},today).remaining,-0.01);
+    const service=values=>context.CRMHomeCore.service([m],values,today);
+    assert.throws(()=>service([]),/invalid-meter/);
+    assert.throws(()=>service([{equipment_id:'a',current_value:null}]),/invalid-meter/);
+    assert.equal(service([{equipment_id:'a',current_value:100.2}]).flagged[0].level,'due');
+  }
+});
 const orders=[{id:'a',date:'2026-10-01',status:'Выполнен',cost:1000.1,expenses:100.05},{id:'b',date:'2026-10-02',status:'Согласован',cost:500,expenses:200},{id:'c',date:'2026-10-03',status:'Отменён',cost:300,expenses:50},{id:'old',date:'2026-09-01',status:'Выполнен',cost:9999,expenses:9999}];const links=orders.map(o=>({order_id:o.id,equipment_id:'m'}));const expenses=[{equipment_id:'m',expense_date:'2026-10-04',accounting_mode:'additional',amount:60.05},{equipment_id:'m',expense_date:'2026-10-04',accounting_mode:'in_order',amount:80},{equipment_id:'n',expense_date:'2026-10-04',accounting_mode:'additional',amount:9999}];const s=c.statistics('m',expenses,orders,links,'2026-10-01','2026-10-31');assert.equal(s.revenue,1000.1);assert.equal(s.expenses,410.1);assert.equal(s.profit,590);assert.equal(s.included,80);assert.equal(c.statistics('m',expenses,orders,links,'2026-11-01','2026-11-30').revenue,0);
 assert.equal(c.reminder({meter_value:100,next_service_meter:100,meter_kind:'hours'},'2026-10-28').level,'due');assert.equal(c.reminder({meter_value:100,next_service_meter:108,meter_kind:'hours'},'2026-10-28').level,'soon');assert.equal(c.reminder({meter_value:100,next_service_meter:null,next_service_date:'2026-10-27'},'2026-10-28').level,'due');assert.equal(c.reminder({meter_value:100,next_service_meter:500,meter_kind:'km',next_service_date:'2026-11-03'},'2026-10-28').level,'soon');console.log('PASS finance/reminders: completed revenue, all actual order costs incl cancelled, no double counting, cents, periods, isolation by machine, date/hours/km reminders.');
 

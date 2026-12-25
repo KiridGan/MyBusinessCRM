@@ -56,6 +56,22 @@ await p.getByRole('button',{name:'История корректировок',exa
 await p.getByRole('button',{name:'Редактировать технику',exact:true}).click();assert.equal(await p.locator('[name=eq_meter_value]').inputValue(),'284');assert.equal(await p.locator('[name=eq_meter_value]').evaluate(e=>e.readOnly),true);await p.locator('[name=eq_service_warning_threshold]').fill('20');await p.getByRole('button',{name:'Сохранить технику',exact:true}).click();await p.locator('#eq-dialog').waitFor({state:'hidden'});assert.equal([...tables.equipment.values()][0].meter_value,280);await p.waitForFunction(()=>document.getElementById('eq-detail').textContent.includes('Скоро плановое ТО'));
 for(const width of [390,412,768,1280]){await p.setViewportSize({width,height:844});assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await p.getByRole('button',{name:'Внести фактические показания',exact:true}).click();assert.ok(await p.locator('#meter-dialog').evaluate(d=>d.getBoundingClientRect().width<=innerWidth));await p.locator('#meter-close').click()}
 await p.locator('#eq-add').click();await p.getByRole('button',{name:'Газель Бизнес',exact:true}).click();await p.locator('[name=eq_meter_value]').fill('1000');await p.getByRole('button',{name:'Сохранить технику',exact:true}).click();await p.locator('#eq-dialog').waitFor({state:'hidden'});
+const truckId=[...tables.equipment.keys()][1];
+await p.waitForFunction(id=>!!CRMUsage.machine(id),truckId);
+await p.locator('.eq-machine').filter({hasText:'Газель Бизнес'}).click();
+await p.getByRole('button',{name:'Внести фактические показания',exact:true}).click();
+await p.locator('[name=meter_actual]').fill('1010');
+omitKmSnapshot=true;
+await p.locator('#meter-reload').click();
+await p.locator('#meter-error').filter({hasText:'Машины нет'}).waitFor();
+assert.equal(await p.locator('#meter-form button[type=submit]').isDisabled(),true);
+assert.equal(await p.locator('[name=meter_actual]').inputValue(),'1010');
+omitKmSnapshot=false;
+await p.locator('#meter-reload').click();
+await p.locator('#meter-error').filter({hasText:'Данные обновлены'}).waitFor();
+assert.equal(await p.locator('#meter-form button[type=submit]').isEnabled(),true);
+assert.equal(await p.locator('[name=meter_actual]').inputValue(),'1010');
+await p.locator('#meter-close').click();
 await p.getByRole('button',{name:'Заказы',exact:true}).click();await add(p);await p.locator('#order-dialog').waitFor({state:'hidden'});await p.getByRole('button',{name:'Техника и подрядчики',exact:true}).click();await p.locator('[name=owned_machine]').selectOption([...tables.equipment.keys()][1]);await p.locator('[name=owned_distance]').waitFor({state:'visible'});await p.locator('[name=owned_hours]').fill('4');await p.locator('[name=owned_distance]').fill('40');await p.getByRole('button',{name:'Сохранить участие машины',exact:true}).click();await p.waitForFunction(()=>document.querySelectorAll('#owned-usage-list .eq-journal').length===1);assert.equal([...tables.equipment_order_links.values()][0].work_distance,40);assert.equal([...tables.equipment_order_links.values()][0].work_hours,4);await p.locator('#owned-usage-list').getByRole('button',{name:'Изменить часы машины',exact:true}).click();assert.equal(await p.locator('[name=owned_distance]').inputValue(),'40');// Participation may already know a machine while the meter snapshot still
 // omits it. Saving hours with a hidden distance input must preserve its value.
 await p.locator('#participation-done').click();

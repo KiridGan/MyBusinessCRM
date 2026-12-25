@@ -114,6 +114,10 @@ footer { padding-top:16px }
   #orders-view .intro .primary { flex-grow:1 }
   .work-visits li div:first-child { gap:4px 10px }
   .order-dialog { padding:14px }
+  .order-field :is(input,select,textarea),.eq-select { font-size:16px; min-width:0 }
+  .order-field { min-width:0 }
+  .order-field :is(input[type=date],input[type=time]) { padding-inline:7px }
+  .agenda-week-controls button { min-width:44px }
   .eq-toolbar .order-field { min-width:0; flex:1 1 calc(50% - 5px) }
   .eq-toolbar input,.eq-toolbar select { min-width:0 }
 }
@@ -131,6 +135,7 @@ footer { padding-top:16px }
   main { padding-inline:9px }
   .work-overview h1 { font-size:18px }
   .eq-toolbar .order-field { flex-basis:100% }
+  .finance-period { grid-template-columns:minmax(0,1fr) }
 }
 
 /* Keep the test warning visible above the brand and navigation. */

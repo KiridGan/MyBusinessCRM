@@ -10,7 +10,7 @@ const number=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
 const money=n=>number.format(n/100n)+(n%100n?','+String(n%100n).padStart(2,'0'):'')+' ₽';
 const sections=['visits','cash','service'];
 let runtime, generation=0, loading=false;
-const here=()=>!location.hash||location.hash==='#';
+const here=()=>!$('home').hidden;
 const owner=()=>runtime?.store?.mode==='cloud'?runtime?.user?.id:null;
 function show(){
   $('home-signin').hidden=!!owner();

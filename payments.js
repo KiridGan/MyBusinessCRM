@@ -38,7 +38,14 @@
     const os=paymentOrders(), ids=new Set(os.map(o=>o.id));
     return CRMPaymentsCore.summarize(os,entries.filter(e=>ids.has(e.order_id)));
   }
+  function guardUnload(event){
+    event.preventDefault();
+    event.returnValue=true;
+  }
   function updateForm(){
+    if(submitting||correctionPending||uncertain||correctionUncertain){
+      window.addEventListener('beforeunload',guardUnload);
+    }else window.removeEventListener('beforeunload',guardUnload);
     const locked=state!=='ready'||submitting||uncertain;
     fieldset.disabled=locked||!!correcting; submit.disabled=state!=='ready'||submitting||!!correcting;
     submit.textContent=submitting?'Сохраняем…':uncertain?'Проверить и повторить запись':'Записать';
@@ -369,6 +376,11 @@
   window.addEventListener('crm-orders-changed',()=>{if(location.hash==='#orders')requestRefresh()});
   window.addEventListener('online',()=>{if(inFinance())requestRefresh()});
   document.addEventListener('visibilitychange',()=>{if(inFinance()&&!document.hidden)requestRefresh()});
+  // Back/Forward can change the section even with a modal open. Check before
+  // any section resets its state, otherwise a retry loses its original request id.
+  window.addEventListener('crm-before-section-change',event=>{
+    if(dialog.open&&!allowClose())event.preventDefault();
+  });
   window.addEventListener('hashchange',()=>{reset();refresh();});
   refresh();
 })();
