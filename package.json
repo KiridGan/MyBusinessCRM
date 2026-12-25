@@ -15,6 +15,7 @@
     "test:demo": "node tests/demo.cjs",
     "test:demo:browser": "node tests/demo-browser.cjs",
     "demo": "node scripts/demo/server.cjs",
+    "demo:today": "node scripts/demo/server.cjs --today",
     "setup:test": "node scripts/test-profile.cjs",
     "serve:test:device": "node scripts/serve-test.mjs --device",
     "serve:test": "node scripts/serve-test.mjs",

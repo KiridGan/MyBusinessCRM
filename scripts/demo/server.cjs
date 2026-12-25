@@ -17,17 +17,20 @@ const options='<dialog id="demo-options" aria-labelledby="demo-title"><h2 id="de
   '<button class="secondary" data-owner="B"><strong>Парк «Лесной»</strong><small>Отдельный владелец с одной заявкой</small></button>'+
   '<p>При смене парка страница перезагрузится. Сохраните открытые формы.</p>'+
   '<button class="primary" id="demo-close">Закрыть</button></dialog>';
-function assets(origin){
+function assets(origin,temporary){
   const files=new Map();
   const add=(name,body,type)=>files.set(name,{body,type});
   const script='text/javascript; charset=utf-8';
   const artwork='./assets/brand/mehdelo/';
   const page=read('index.html').replace(/\r\n?/g,'\n')
     .replace('data-crm-environment="production"','data-crm-environment="demo"')
-    .replace(/(<script type="application\/json" id="crm-launch-profile">).*?<\/script>/,'$1'+JSON.stringify({mode:'demo',origin,profiles})+'</script>')
+    .replace(/(<script type="application\/json" id="crm-launch-profile">).*?<\/script>/,'$1'+JSON.stringify({mode:'demo',origin,profiles,temporary})+'</script>')
+    .replace('<div id="home" class="view">',home=>home+(temporary?
+      '<p class="storage-note">Учебная смена. Изменения хранятся до остановки сервера.</p>':''))
     .replace('</head>','<link rel="stylesheet" href="./demo.css"></head>')
     .replace(/<div class="user">.*?<\/div><\/div><\/header>/,
-      '<button type="button" aria-haspopup="dialog" id="demo-open">Демо</button></header>'+options)
+      '<button type="button" aria-haspopup="dialog" id="demo-open">Демо</button></header>'+
+      (temporary?options.replace('Только на этом Mac.', 'Временная смена. Изменения исчезнут после остановки сервера.'):options))
     .replace(/<h2 id="auth-title">[\s\S]*?<\/form>/,
       '<h2 id="auth-title">Вход в демоверсию</h2><form id="login-form"><label>Учебный парк<select id="login-email"><option value="A">Север</option><option value="B">Лесной</option></select></label>'+
       '<input type="hidden" id="login-password"><p id="auth-error" role="alert"></p><button class="primary" type="submit">Войти</button></form>')
@@ -121,14 +124,16 @@ async function start({port=4180,memory=false}={}){
       if(directory)fs.chmodSync(directory,0o700);
     }
     await initialize(db);
-    resources=assets(origin);
+    resources=assets(origin,memory);
     return {url:origin+scope,close};
   }catch(error){await close();throw error;}
 }
 module.exports={start};
 if(require.main===module){
   process.umask(0o077);
-  start().then(({url,close})=>{
+  const today=process.argv.includes('--today');
+  start(today?{port:4181,memory:true}:{}).then(({url,close})=>{
+    if(today)console.log('Временная смена. Данные доступны до остановки сервера.');
     console.log('МехДело · Локальная демоверсия '+url);
     for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>close().then(()=>process.exit(0)));
   }).catch(e=>{console.error('Не удалось запустить демоверсию.',e.code||e.name);process.exitCode=1;});

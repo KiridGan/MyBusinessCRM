@@ -16,6 +16,7 @@ const {owners}=require('../scripts/demo/data.cjs');
     assert.match(page.headers.get('content-security-policy'),/connect-src 'self'/);
     assert.equal(page.headers.get('cache-control'),'no-store');
     const html=await page.text();
+    assert.match(html,/Временная смена. Изменения исчезнут/);
     assert.doesNotMatch(html,/supabase\.co|type="password"|sb_publishable_|sb_secret_/);
     for(const [,name] of html.matchAll(/(?:src|href)="\.\/([^"]+)"/g))assert.equal((await fetch(url+name)).status,200,name);
     assert.doesNotMatch(html,/assets\/pwa\/|class="logo"/);

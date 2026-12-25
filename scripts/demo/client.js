@@ -21,7 +21,8 @@
   const current=()=>sessionStorage.getItem(key)??'A';
   function session(){
     const user=profiles[current()];
-    button.textContent=user?'Демо · '+user.name:'Демо · Вход';
+    button.textContent='Демо · '+(user?.name||'Вход');
+    button.title=launch.temporary?'Учебная смена до остановки сервера':'Сохранённые учебные парки';
     return user?{user}:null;
   }
   button.addEventListener('click',()=>panel.showModal());

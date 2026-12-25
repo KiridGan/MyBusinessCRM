@@ -54,11 +54,23 @@ let stage='start';
         else if(!await el('dialog[open]').count())await p.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
         const dims=await p.evaluate(()=>[innerWidth,document.documentElement.scrollWidth]);
         assert.ok(dims[1]<=dims[0]+1,name+' overflow '+dims);
+        const clipped=await p.evaluate(()=>Array.from(document.querySelectorAll('dialog[open]'))
+          .filter(d=>d.scrollWidth>d.clientWidth+1).map(d=>d.id));
+        assert.deepEqual(clipped,[],name+' dialog overflow');
+        const cropped=await p.evaluate(()=>Array.from(document.querySelectorAll('dialog[open] select[name$="_accounting_mode"]'))
+          .filter(select=>{
+            const ctx=document.createElement('canvas').getContext('2d');
+            ctx.font=getComputedStyle(select).font;
+            return [...select.options].some(o=>ctx.measureText(o.text).width>select.clientWidth-44);
+          }).map(s=>s.name));
+        assert.deepEqual(cropped,[],name+' accounting labels');
+        if(layout==='mobile')assert.deepEqual(await p.evaluate(()=>Array.from(document.querySelectorAll('.order-field :is(input,select,textarea)'))
+          .filter(x=>x.offsetWidth&&parseFloat(getComputedStyle(x).fontSize)<16).map(x=>x.name||x.id)),[],name+' small fields');
         assert.equal(await el('#environment-error:visible,#storage-error:visible').count(),0);
         if(capture)await p.screenshot({path:path.join(output,layout+'-'+name+'.png'),animations:'disabled'});
       };
       stage=layout+' home startup';
-      await p.goto(url);
+      await p.goto(layout==='mobile'?url+'#constructor':url);
       await el('#home-cash .work-number').waitFor();
       assert.equal((await el('#home-cash .work-number').innerText()).replace(/\s/g,''),'27100₽');
       assert.ok(await el('#home-visits li').count()>=2);
@@ -99,11 +111,21 @@ let stage='start';
       await snap('payments');
       if(layout==='mobile')assert.ok(await el('#payment-history .finance-scroll').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
       await el('#payment-close').click();
+      await card.getByRole('button',{name:'Техника и подрядчики',exact:true}).click();
+      await el('#owned-usage-list .eq-journal').first().waitFor();
+      assert.match(await el('#owned-usage-list').innerText(),/6,5 ч/);
+      await snap('participation');
+      await el('#participation-close').click();
+      await el('#add-order').click();
+      await p.waitForFunction(()=>document.querySelector('#order-fleet-select').options.length>2);
+      await snap('new-order');
+      await el('#cancel-order').click();
       await nav('equipment');
       const machine=el('.eq-machine').filter({hasText:'Kubota'});
       await machine.click();
       await el('#eq-detail').getByText('Плановое ТО',{exact:true}).waitFor();
       assert.equal(await el('.eq-machine').count(),3);
+      assert.match(await machine.innerText(),/1\s?252,5 мч/);
       await snap('equipment');
       await snap('fleet',el('#eq-machines'));
       await el('#eq-detail').getByText(/порог превышен на 2,5 мч/).waitFor();
@@ -111,7 +133,9 @@ let stage='start';
       await snap('service',el('#eq-detail').getByText('Плановое ТО',{exact:true}));
       await snap('expenses',el('#eq-detail').getByText('Журнал расходов',{exact:true}));
       await el('#eq-detail').getByRole('button',{name:'Добавить запись',exact:true}).click();
-      await el('#ex-dialog').waitFor();await el('#ex-close').click();
+      await el('#ex-dialog').waitFor();await snap('new-expense');await el('#ex-close').click();
+      await el('#eq-detail').getByRole('button',{name:'Редактировать технику'}).click();
+      await snap('edit-machine');await el('#eq-cancel').click();
       await nav('finance');
       await el('#finance-content').waitFor();
       await el('#cash-due-orders button').first().waitFor();
@@ -139,6 +163,13 @@ let stage='start';
         }
       }
       await p.setViewportSize({width,height});
+      await nav('orders');
+      await el('#logout').click();await el('#auth-panel').waitFor();
+      for(const selector of ['#owned-usage-list','#contractor-list','#participation-summary',
+        '#agenda-warning','#payment-history','#eq-detail','#cash-entries','#finance-orders']){
+        assert.equal(await el(selector).textContent(),'',selector+' after sign-out');
+      }
+      assert.equal(await el('#order-fleet-select option:not([value=""]),[name=owned_machine] option,[name=ex_order_id] option').count(),0);
       await el('#demo-open').click();await el('[data-owner="B"]').click();
       await el('#demo-open').filter({hasText:'Лесной'}).waitFor();
       await nav('orders');
