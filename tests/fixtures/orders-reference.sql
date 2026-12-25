@@ -17,4 +17,5 @@ create policy orders_test_update on public.orders for update to authenticated us
 create policy orders_test_delete on public.orders for delete to authenticated using(auth.uid()=user_id);
 -- Give anon ordinary SQL privileges to prove that RLS, not just missing grants,
 -- prevents cross-account access. Never grant TRUNCATE to a client role.
+revoke all on public.orders from public, anon, authenticated;
 grant select,insert,update,delete on public.orders to authenticated,anon;

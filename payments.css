@@ -26,3 +26,17 @@
   .cash-worklist-order dl { grid-template-columns:repeat(auto-fit,minmax(5rem,1fr)) }
   .cash-worklist-order button { justify-self:start }
 }
+
+@media(max-width:600px){
+  #payment-history .finance-table,#payment-history tbody{display:block;width:100%;min-width:0}
+  #payment-history thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #payment-history tr{display:block;background:var(--surface-muted);padding:.65rem;border-radius:.65rem;margin-bottom:.5rem}
+  #payment-history td{display:grid;grid-template-columns:34% minmax(0,1fr);gap:.45rem;
+    padding:.15rem 0;border:none;text-align:left;white-space:normal;max-width:none}
+  #payment-history td::before{content:attr(data-label);font-size:.82rem;color:var(--muted)}
+  #payment-history td .payment-error-action,#payment-history td .payment-corrected-note{grid-column:1/-1}
+  #payment-history .sum{font-weight:700}
+  .cash-worklist-order dl{grid-template-columns:minmax(0,1fr)}
+  .cash-worklist-order dl div{display:flex;justify-content:space-between;align-items:baseline;gap:.75rem}
+  .cash-worklist-order dd{flex-shrink:0;max-width:60%;text-align:right}
+}

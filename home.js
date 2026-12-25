@@ -10,7 +10,7 @@ const number=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
 const money=n=>number.format(n/100n)+(n%100n?','+String(n%100n).padStart(2,'0'):'')+' ₽';
 const sections=['visits','cash','service'];
 let runtime, generation=0, loading=false;
-const here=()=>!location.hash||location.hash==='#';
+const here=()=>!$('home').hidden;
 const owner=()=>runtime?.store?.mode==='cloud'?runtime?.user?.id:null;
 function show(){
   $('home-signin').hidden=!!owner();
@@ -26,23 +26,26 @@ function list(kind,items,render){
   const box=$('home-'+kind), ul=el('ul',undefined,'work-data-list');
   for(const item of items.slice(0,3))ul.append(render(item));
   box.replaceChildren(ul);
-  if(items.length>3)box.append(el('p','Ещё '+(items.length-3)+' в разделе ниже.'));
+  if(items.length>3)box.append(el('p','Ещё '+(items.length-3)+' в разделе «'+(kind==='visits'?'Заказы':'Техника')+'».'));
 }
 function paintVisits({orders,machines}){
   if(!orders.length){help('visits','На ближайшие 7 дней нет согласованных заказов.');return;}
   list('visits',orders,o=>{
     const row=el('li'),date=el('div'),detail=el('div');
     date.append(el('strong',formatDate(o.order_date,shortDate)),el('span',o.planned_start&&o.planned_end?o.planned_start.slice(0,5)+'–'+o.planned_end.slice(0,5):'Время не указано'));
-    detail.append(el('strong',o.client_name||'Заказ'),el('span',machines?.get(o.id)?.join(', ')||
+    detail.append(el('strong',o.client_name||'Заказ'));
+    if(o.work_type)detail.append(el('span',o.work_type));
+    detail.append(el('span',machines?.get(o.id)?.join(', ')||
       (machines?'Машина не привязана':'Технику не удалось загрузить')));
     row.append(date,detail);return row;
   });
 }
-function paintCash(report){
+function paintCash({report,legacy}){
   const box=$('home-cash');
   box.replaceChildren(el('p',money(report.completedDue),'work-number'),
     el('p',report.completedOpen?'Заказов с остатком: '+report.completedOpen+'.':'Нет выполненных заказов с остатком по внесённым оплатам.'));
   if(report.unrecordedCount)box.append(el('p','Нужно сверить: '+report.unrecordedCount+'. Эти заказы не включены в долг.'));
+  if(legacy)box.append(el('p','Старая схема. Заказы и оплаты загружены раздельно.'));
 }
 function paintService(report){
   if(!report.flagged.length){
@@ -51,8 +54,8 @@ function paintService(report){
   list('service',report.flagged,x=>{
     const row=el('li'),m=x.machine;
     const desc=[];
-    if(m.next_service_date)desc.push(formatDate(m.next_service_date,shortDate));
-    if(x.remaining!==null&&x.remaining>0)desc.push('осталось '+number.format(x.remaining)+' '+(m.meter_kind==='km'?'км':'мч'));
+    if(x.remaining!==null)desc.push(CRMEquipmentCore.meterHint(m,x.remaining));
+    if(m.next_service_date)desc.push('по плану '+formatDate(m.next_service_date,shortDate));
     row.append(el('strong',m.name),el('span',x.text+(desc.length?' · '+desc.join(', '):''),x.level==='due'?'work-alert':'work-soon'));
     return row;
   });
@@ -69,7 +72,7 @@ async function refresh(){
   const api=CRMEquipmentCore.create(runtime.store), today=CRMScheduleCore.day();
   const guard=()=>token===generation&&uid===owner();
   const error=(s)=>help(s,'Данные не загрузились. Нажми «Обновить».');
-  const orderCols='id,user_id,client_name,order_date,status,amount';
+  const orderCols='id,user_id,client_name,work_type,order_date,status,amount';
   const base=(async()=>{
     try{return await api.all('orders',uid,orderCols+',planned_start,planned_end');}
     catch(e){if(!['42703','PGRST204'].includes(e?.code)||!/planned_(start|end)/.test(e?.message||''))throw e;return api.all('orders',uid,orderCols);}
@@ -80,7 +83,10 @@ async function refresh(){
     for(const l of ls){const name=names.get(l.equipment_id);if(!name)continue;if(!idx.has(l.order_id))idx.set(l.order_id,[]);idx.get(l.order_id).push(name);}
     return idx;
   }).catch(()=>null);
-  const receipts=api.all('crm_order_payments',uid,'id,user_id,order_id,kind,amount,paid_on,correction:crm_order_payment_voids(reason)');
+  const balance=CRMHomeCore.balance(runtime.store,uid,()=>{
+    if(!guard())throw Error('inactive-session');
+    return Promise.all([base,api.all('crm_order_payments',uid,'id,user_id,order_id,kind,amount,paid_on,correction:crm_order_payment_voids(reason)')]);
+  });
   const snapshot=(async()=>{
     const r=await runtime.store.client.rpc('crm_meter_snapshot',{});
     if(r.error)throw r.error;
@@ -90,10 +96,7 @@ async function refresh(){
   const settle=(kind,p,fn)=>p.then(data=>{if(guard())fn(data);}).catch(()=>{if(guard())error(kind)});
   await Promise.all([
     settle('visits',Promise.all([base,lookups]),([os,ms])=>paintVisits({orders:CRMHomeCore.visits(os,today),machines:ms})),
-    settle('cash',Promise.all([base,receipts]),([os,ps])=>{
-      if(ps.some(p=>!Object.hasOwn(p,'correction')||(p.correction!==null&&typeof p.correction?.reason!=='string')))throw Error('incomplete-payments');
-      paintCash(CRMPaymentsCore.summarize(os,ps));
-    }),
+    settle('cash',balance,paintCash),
     settle('service',Promise.all([machines,snapshot]),([ms,values])=>paintService(CRMHomeCore.service(ms,values,today)))
   ]);
   if(guard()){loading=false;show();}

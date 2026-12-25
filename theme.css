@@ -1,22 +1,28 @@
-/* One palette for work surfaces; accents have consistent meanings. */
+/* One palette for the app, private test site and local demo. */
 :root {
   color-scheme:light;
-  --bg:#f3f6f8;
-  --surface:#fff;
-  --surface-muted:#eaf0f4;
-  --ink:#1b2a31;
-  --muted:#4b5d68;
-  --line:#d9e1e6;
-  --control:#738895;
-  --nav:#22313a;
-  --nav-current:#354d59;
-  --nav-muted:#c8d5dc;
-  --nav-on:#f6fbff;
-  --accent:#0b625d;
-  --accent-hover:#084c48;
-  --on-accent:#fff;
-  --accent-soft:#e0f2ef;
-  --accent-soft-hover:#cee8e4;
+  --brand-graphite: #152530;
+  --brand-amber: #FFB020;
+  --brand-white: #FFFFFF;
+  --brand-grey: #F4F6F8;
+
+  --bg: var(--brand-grey);
+  --surface: var(--brand-white);
+  --surface-muted: #e9edf0;
+  --ink: var(--brand-graphite);
+  --muted: #4a5964;
+  --line: #dce1e5;
+  --control: #75828c;
+  --nav: var(--brand-graphite);
+  --nav-on: var(--brand-white);
+  --nav-muted: #d1d9df;
+  --nav-current: #30414d;
+  --accent: var(--ink);
+  --accent-hover: var(--nav-current);
+  --on-accent: var(--surface);
+  --amber-hover: #f5a00a;
+  --accent-soft: #fff3da;
+  --accent-soft-hover: #ffe4ab;
   --info:#244d76;
   --info-soft:#e9f1f8;
   --success:#175e3d;
@@ -25,7 +31,13 @@
   --warning-soft:#fff2d6;
   --danger:#9b2734;
   --danger-soft:#fbe9eb;
-  --focus:#0b625d;
-  --focus-inverse:#a8e7dd;
-  --backdrop:#17252e99;
+  --focus: var(--ink);
+  --focus-inverse: var(--brand-amber);
+  --orange: var(--brand-amber);
+  --backdrop: #15253080;
+  --rail: 192px;
+  --gutter: clamp(18px,2.4vw,36px);
+  --gap: 12px;
+  --pad: 16px;
+  --radius: 12px;
 }

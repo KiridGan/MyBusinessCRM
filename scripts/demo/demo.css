@@ -1,0 +1,20 @@
+#demo-open { background:var(--surface); color:var(--ink); border:1px solid var(--control);
+  padding:7px 13px; border-radius:8px; font:inherit; font-weight:650; min-height:44px; flex-shrink:0 }
+#demo-open::after { content:" ▾" }
+#demo-open:hover { background:var(--accent-soft) }
+#demo-options { color:var(--ink); background:var(--surface); max-width:min(420px,94vw);
+  padding:20px; border:0; border-radius:var(--radius) }
+#demo-options::backdrop { background:var(--backdrop) }
+#demo-options h2 { margin:0 0 10px }
+#demo-options p { font-size:14px; color:var(--muted) }
+#demo-options button { display:block; width:100%; margin-top:10px }
+#demo-options [data-owner] { text-align:left }
+#demo-options [data-owner]+p { margin-top:10px }
+#demo-options strong { display:block; font-size:16px }
+#demo-options small { display:block; font-weight:400; margin-top:3px }
+#login-email { max-width:100%; width:100%; font-size:16px; padding:10px; border-radius:8px }
+@media (max-width:760px) {
+  #demo-open { font-size:13px; background:var(--nav); color:var(--nav-on); border:0; padding:7px 11px }
+  #demo-open:hover { color:var(--ink); background:var(--accent-soft) }
+  #demo-open:focus-visible { outline-offset:1px }
+}

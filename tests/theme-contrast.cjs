@@ -1,6 +1,15 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const src=fs.readFileSync(path.resolve(__dirname,'../theme.css'),'utf8');
-const colors=Object.fromEntries([...src.matchAll(/--([\w-]+):#([\da-f]{3,8});/g)].map(([,name,hex])=>[name,hex]));
+const demo=fs.readFileSync(path.resolve(__dirname,'../scripts/demo/demo.css'),'utf8');
+function palette(css){
+ const raw=Object.fromEntries([...css.matchAll(/--([\w-]+):\s*(#[\da-f]{3,8}|var\(--[\w-]+\));/gi)].map(([,name,value])=>[name,value]));
+ const resolve=(name,depth=0)=>{
+  assert.ok(depth<10&&raw[name],'Unknown or circular colour: '+name);
+  return raw[name].startsWith('#')?raw[name].slice(1):resolve(raw[name].slice(6,-1),depth+1);
+ };
+ return Object.fromEntries(Object.keys(raw).map(name=>[name,resolve(name)]));
+}
+let colors;
 function l(name){
  let hex=colors[name];assert.ok(hex,'Unknown color: '+name);
  if(hex.length===3)hex=[...hex].map(x=>x+x).join('');
@@ -21,7 +30,11 @@ const text=[
 ];
 const ui=[['control','surface'],['control','bg'],['focus','bg'],['focus','surface'],
  ['focus-inverse','nav'],['focus-inverse','nav-current'],['accent','surface-muted']];
-for(const [pairs,min] of [[text,4.5],[ui,3]]){
- for(const [a,b] of pairs)assert.ok(ratio(a,b)>=min,`${a}/${b}=${ratio(a,b).toFixed(2)} < ${min}`);
- console.log('PASS '+pairs.length+' '+(min===4.5?'text':'control/focus')+' color pairs; minimum '+Math.min(...pairs.map(([a,b])=>ratio(a,b))).toFixed(2)+':1');
+for(const [name,css] of [['site',src],['demo',src+demo]]){
+ colors=palette(css);
+ const extra=[['ink','brand-amber'],['muted','accent-soft'],['ink','amber-hover'],['brand-amber','nav']];
+ for(const [pairs,min] of [[[...text,...extra],4.5],[ui,3]]){
+  for(const [a,b] of pairs)assert.ok(ratio(a,b)>=min,`${a}/${b}=${ratio(a,b).toFixed(2)} < ${min}`);
+  console.log('PASS '+name+' '+pairs.length+' '+(min===4.5?'text':'control/focus')+' color pairs; minimum '+Math.min(...pairs.map(([a,b])=>ratio(a,b))).toFixed(2)+':1');
+ }
 }

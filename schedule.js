@@ -94,7 +94,9 @@ function render(){
     for(const o of dayOrders){
       const ids=orderLinks.get(o.id)||[];
       const tile=el('article',undefined,'agenda-order');
-      tile.append(el('strong',o.client),el('span',label(o)+' · '+o.status,'agenda-meta'),
+      tile.append(el('strong',o.client));
+      if(o.work)tile.append(el('span',o.work,'agenda-meta'));
+      tile.append(el('span',label(o)+' · '+o.status,'agenda-meta'),
         button('Открыть заказ',()=>runtime.openOrder(o.id)));
       for(const mid of ids.length?ids:[null]){
         const m=idx.get(mid), row=el('div',undefined,'agenda-machine');
@@ -129,7 +131,11 @@ async function refresh(){
 }
 function session(rt){
   runtime=rt;owner=rt?.store?.mode==='cloud'?rt?.user?.id:null;
-  gen++;machines=[];links=[];draft=null;phase=machinePhase='idle';panel.open=false;week=core.monday(core.day());render();
+  gen++;machines=[];links=[];draft=null;phase=machinePhase='idle';panel.open=false;week=core.monday(core.day());
+  select.replaceChildren(new Option('Не выбрана',''));
+  $('agenda-warning').textContent='';$('agenda-warning').hidden=true;
+  $('agenda-machine-state').textContent='';
+  render();
 }
 panel.addEventListener('toggle',()=>{if(panel.open)refresh();});
 $('agenda-prev').addEventListener('click',()=>{week=core.shift(week,-7);render();});

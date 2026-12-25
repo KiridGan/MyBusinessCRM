@@ -1,0 +1,11 @@
+# Keep the owner's source files local. Only explicitly named web exports go in Git.
+*
+!.gitignore
+!README.md
+!logo.png
+!favicon-16.png
+!favicon-32.png
+!touch-180.png
+!app-192.png
+!app-512.png
+!maskable-512.png

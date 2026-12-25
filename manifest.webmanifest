@@ -1,16 +1,17 @@
 {
   "id": "./",
-  "name": "Моя спецтехника",
-  "short_name": "Спецтехника",
+  "name": "МехДело",
+  "short_name": "МехДело",
   "description": "Заказы, техника и финансы в одном месте",
   "lang": "ru",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "theme_color": "#0b625d",
-  "background_color": "#f3f5f7",
+  "theme_color": "#152530",
+  "background_color": "#F4F6F8",
   "icons": [
-    { "src": "./assets/pwa/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "./assets/pwa/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "./assets/brand/mehdelo/app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/brand/mehdelo/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/brand/mehdelo/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
